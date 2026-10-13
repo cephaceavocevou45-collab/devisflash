@@ -11,13 +11,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (limited) return limited;
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: 'Document public introuvable.' }, { status: 404 });
-  const body = await request.json().catch(() => ({}));
-  const requestedAmount = body && typeof body === 'object' && typeof body.amount === 'number' ? body.amount : Number.NaN;
-  const result = await createCustomerPaymentIntent(id, requestedAmount);
+  // Full-balance policy: ignore all client-provided amount values. The server
+  // derives the outstanding balance from the published document and receipts.
+  const result = await createCustomerPaymentIntent(id);
   if (result.kind === 'missing') return NextResponse.json({ error: 'Document public introuvable.' }, { status: 404 });
   if (result.kind === 'closed') return NextResponse.json({ error: 'Approuvez ce devis avant le règlement.' }, { status: 409 });
   if (result.kind === 'paid') return NextResponse.json({ error: 'Ce document est déjà réglé.' }, { status: 409 });
-  if (result.kind === 'invalid_amount') return NextResponse.json({ error: 'Montant invalide.' }, { status: 400 });
+  if (result.kind === 'pending_conflict') return NextResponse.json({ error: 'Un règlement de ce document est déjà en préparation. Réessayez dans quelques instants.' }, { status: 409 });
   const account = await getOwnedMerchantKeys(result.document.ownerId);
   if (!account) return NextResponse.json({ error: 'L’entreprise n’a pas encore activé le paiement en ligne.' }, { status: 503 });
   try {

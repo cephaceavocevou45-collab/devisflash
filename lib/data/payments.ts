@@ -41,21 +41,29 @@ export async function sumSuccessfulCustomerPayments(documentId: string) {
   return rows.reduce((sum, row) => sum + row.amount, 0);
 }
 
-export async function createCustomerPaymentIntent(documentId: string, amount: number) {
-  const [row] = await db.select({ id: documents.id, ownerId: documents.ownerId, payload: documents.payload, status: documents.status, isPublic: documents.isPublic })
-    .from(documents).where(and(eq(documents.id, documentId), eq(documents.isPublic, true))).limit(1);
-  if (!row) return { kind: 'missing' as const };
-  const invoice = row.payload as InvoiceDocument;
-  if (invoice.type === 'Reçu' || (invoice.type === 'Devis' && row.status !== 'Approuvé')) return { kind: 'closed' as const };
-  const amountPaid = await sumSuccessfulCustomerPayments(documentId);
-  const due = Math.max(0, Math.ceil(calculate(invoice).balance - amountPaid));
-  if (due < 1) return { kind: 'paid' as const };
-  const safeAmount = Number.isInteger(amount) ? Math.min(due, amount) : due;
-  if (safeAmount < 1) return { kind: 'invalid_amount' as const };
-  const pending = await latestPendingIntent(documentId, row.ownerId, 'customer_invoice', new Date(Date.now() - 20 * 60 * 1000));
-  if (pending?.amount === safeAmount) return { kind: 'ready' as const, document: row, intent: pending, due };
-  const intent = await createPaymentIntent({ id: randomUUID(), partnerId: randomUUID(), documentId, ownerId: row.ownerId, kind: 'customer_invoice', amount: safeAmount });
-  return { kind: 'ready' as const, document: row, intent, due };
+export async function createCustomerPaymentIntent(documentId: string) {
+  return db.transaction(async (tx) => {
+    // Serializes intent creation and settlement against the same public document.
+    const [row] = await tx.select({ id: documents.id, ownerId: documents.ownerId, payload: documents.payload, status: documents.status, isPublic: documents.isPublic })
+      .from(documents).where(and(eq(documents.id, documentId), eq(documents.isPublic, true))).limit(1).for('update');
+    if (!row) return { kind: 'missing' as const };
+    const invoice = row.payload as InvoiceDocument;
+    if (invoice.type === 'Reçu' || (invoice.type === 'Devis' && row.status !== 'Approuvé')) return { kind: 'closed' as const };
+    if (row.status === 'Payé') return { kind: 'paid' as const };
+    const paidRows = await tx.select({ amount: documentPayments.amount }).from(documentPayments)
+      .where(and(eq(documentPayments.documentId, documentId), eq(documentPayments.kind, 'customer_invoice'), eq(documentPayments.status, 'success')));
+    const amountPaid = paidRows.reduce((sum, payment) => sum + payment.amount, 0);
+    const due = Math.max(0, Math.ceil(calculate(invoice).balance - amountPaid));
+    if (due < 1) return { kind: 'paid' as const };
+    const pending = await tx.select().from(documentPayments)
+      .where(and(eq(documentPayments.documentId, documentId), eq(documentPayments.ownerId, row.ownerId), eq(documentPayments.kind, 'customer_invoice'), eq(documentPayments.status, 'pending'), gte(documentPayments.createdAt, new Date(Date.now() - 20 * 60 * 1000))))
+      .orderBy(desc(documentPayments.createdAt)).limit(1);
+    if (pending[0]) return pending[0].amount === due
+      ? { kind: 'ready' as const, document: row, intent: pending[0], due }
+      : { kind: 'pending_conflict' as const };
+    const [intent] = await tx.insert(documentPayments).values({ id: randomUUID(), partnerId: randomUUID(), documentId, ownerId: row.ownerId, kind: 'customer_invoice', amount: due }).returning();
+    return { kind: 'ready' as const, document: row, intent, due };
+  });
 }
 
 export class PaymentConflictError extends Error {}
