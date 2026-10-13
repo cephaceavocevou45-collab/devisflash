@@ -23,3 +23,7 @@ logs/
 *.backup
 *.sql.gz
 /secrets/
+
+# Rapports générés par Playwright
+/test-results/
+/playwright-report/

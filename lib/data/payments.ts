@@ -4,6 +4,7 @@ import { and, desc, eq, gte } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { documentEntitlements, documentPayments, documents, merchantPaymentAccounts } from '@/lib/db/schema';
 import { calculate, type InvoiceDocument } from '@/lib/types';
+import { ownedPaymentScope } from './authz';
 
 export type PaymentIntent = typeof documentPayments.$inferSelect;
 
@@ -20,10 +21,7 @@ export async function createPaymentIntent(input: { id: string; partnerId: string
 }
 
 export async function findPaymentIntent(id: string, ownerId?: string, kind?: PaymentIntent['kind']) {
-  const conditions = [eq(documentPayments.id, id)];
-  if (ownerId) conditions.push(eq(documentPayments.ownerId, ownerId));
-  if (kind) conditions.push(eq(documentPayments.kind, kind));
-  const [row] = await db.select().from(documentPayments).where(and(...conditions)).limit(1);
+  const [row] = await db.select().from(documentPayments).where(ownerId ? ownedPaymentScope(id, ownerId, kind) : and(eq(documentPayments.id, id), ...(kind ? [eq(documentPayments.kind, kind)] : []))).limit(1);
   return row ?? null;
 }
 

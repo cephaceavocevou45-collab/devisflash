@@ -19,8 +19,6 @@ export default defineConfig({
     env: {
       NEXT_DIST_DIR: '.next-e2e',
       NEXT_PUBLIC_SITE_URL: 'http://127.0.0.1:3001',
-      NEXT_PUBLIC_SUPABASE_URL: 'https://devisflash.supabase.co',
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRldmlzZmxhc2giLCJyb2xlIjoiYW5vbiIsImlhdCI6MTY5MDAwMDAwMCwiZXhwIjoyMDAwMDAwMDAwfQ.test-signature',
     },
   },
 });

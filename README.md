@@ -1,75 +1,154 @@
 # DEVISFLASH
 
-Application web Next.js pour préparer des devis, proformas et reçus en XOF, les publier après paiement unitaire, et recevoir les paiements des clients via le compte marchand de l’entreprise.
+DEVISFLASH est une application Next.js pour créer des devis, proformas et reçus en XOF, les publier après paiement unitaire, puis recevoir les paiements de ses clients via le compte marchand de l’entreprise.
 
-## Lancer l’application
+## Architecture
+
+- Next.js App Router, TypeScript et Tailwind CSS pour l’application.
+- Better Auth pour les comptes, sessions, vérification d’adresse et réinitialisation de mot de passe.
+- Resend derrière `lib/email/` pour les e-mails transactionnels; l’interface `EmailProvider` permet de remplacer le prestataire.
+- Neon PostgreSQL et Drizzle ORM pour les comptes, documents, paiements et journaux.
+- Cloudflare R2 privé pour les logos; l’application valide l’utilisateur et relaie les fichiers côté serveur.
+- KKiaPay pour les paiements, avec vérification de transaction côté serveur.
+
+La base cible commence vide. Aucune table ni donnée Supabase n’est importée. Les anciens fichiers Supabase sont conservés dans [`legacy/supabase/`](legacy/supabase/) à titre d’archive uniquement; l’application ne les charge pas.
+
+## Installation et configuration locale
+
+Prérequis : Node.js 20 ou ultérieur et npm.
 
 ```bash
 npm install
+Copy-Item .env.example .env.local
+```
+
+Renseignez les variables dans `.env.local` (PowerShell : `notepad .env.local`), puis démarrez l’application :
+
+```bash
 npm run dev
 ```
 
-## Configuration avant les paiements réels
+### Variables d’environnement
 
-Copier `.env.example` vers `.env.local` et renseigner toutes les valeurs nécessaires :
+| Variable | Type | Usage |
+|---|---|---|
+| `DATABASE_URL` | Secrète serveur | URL PostgreSQL Neon avec pooling pour l’application. |
+| `DATABASE_URL_MIGRATIONS` | Secrète serveur/CI | URL directe Neon pour Drizzle Kit et les scripts transactionnels. |
+| `BETTER_AUTH_SECRET` | Secrète serveur | Secret aléatoire Better Auth d’au moins 32 caractères. |
+| `BETTER_AUTH_URL` | Serveur | Origine canonique utilisée par Better Auth. |
+| `ADMIN_EMAILS` | Serveur | Adresses séparées par des virgules; seuls les comptes vérifiés correspondants ont l’accès admin. |
+| `EMAIL_PROVIDER` | Serveur | `resend` actuellement; l’abstraction permet d’ajouter un fournisseur. |
+| `RESEND_API_KEY` | Secrète serveur | Clé API Resend. |
+| `EMAIL_FROM` | Serveur | Nom et adresse d’envoi vérifiée chez Resend. |
+| `R2_ACCOUNT_ID` | Serveur | Identifiant du compte Cloudflare. |
+| `R2_ACCESS_KEY_ID` | Secrète serveur | Identifiant de clé API du compartiment R2. |
+| `R2_SECRET_ACCESS_KEY` | Secrète serveur | Secret de clé API du compartiment R2. |
+| `R2_BUCKET_NAME` | Serveur | Nom du compartiment privé utilisé par l’application. |
+| `R2_ENDPOINT` | Serveur, facultatif | Point d’accès S3; s’il est vide, l’application le construit avec l’identifiant du compte. |
+| `NEXT_PUBLIC_SITE_URL` | Publique | URL HTTPS canonique pour les liens et aperçus Open Graph. |
+| `NEXT_PUBLIC_SENTRY_DSN` | Publique | DSN navigateur Sentry, facultatif. |
+| `SENTRY_DSN` | Secrète serveur | DSN Sentry côté serveur, facultatif. |
+| `SENTRY_AUTH_TOKEN` | Secrète CI uniquement | Téléversement des source maps; ne pas l’ajouter aux variables d’exécution Vercel si cette fonction n’est pas utilisée. |
+| `SENTRY_ORG`, `SENTRY_PROJECT` | CI uniquement | Cibles du téléversement des source maps Sentry. |
+| `DEVISFLASH_DOCUMENT_PRICE_XOF` | Serveur | Prix entier validé pour débloquer un document. |
+| `KKIAPAY_PUBLIC_KEY` | Serveur | Clé publique du compte marchand DEVISFLASH. |
+| `KKIAPAY_PRIVATE_KEY`, `KKIAPAY_SECRET_KEY` | Secrets serveur | Clés privées du compte marchand DEVISFLASH. |
+| `KKIAPAY_WEBHOOK_SECRET` | Secret serveur | Secret du webhook du compte marchand DEVISFLASH. |
+| `KKIAPAY_SANDBOX` | Serveur | `true` pour la préproduction, `false` après validation en production. |
+| `MERCHANT_KEYS_ENCRYPTION_KEY` | Secret serveur | 32 octets aléatoires en hexadécimal (64 caractères) pour chiffrer les comptes marchands des utilisateurs. |
+| `RATE_LIMIT_SECRET` | Secret serveur | Secret HMAC utilisé pour calculer les clés anonymisées du limiteur. |
 
-- `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` : authentification et base Supabase.
-- `SUPABASE_SERVICE_ROLE_KEY` : opérations de paiement et d’administration uniquement côté serveur.
-- `ADMIN_EMAIL` : adresse d’administration.
-- `DEVISFLASH_DOCUMENT_PRICE_XOF` : prix validé par document en francs CFA, nombre entier strictement positif.
-- `KKIAPAY_PUBLIC_KEY`, `KKIAPAY_PRIVATE_KEY`, `KKIAPAY_SECRET_KEY`, `KKIAPAY_SANDBOX` : compte marchand DEVISFLASH pour le déblocage unitaire.
-- `KKIAPAY_WEBHOOK_SECRET` : hash secret configuré pour le webhook du compte marchand DEVISFLASH; différent de la clé secrète API.
-- `MERCHANT_KEYS_ENCRYPTION_KEY` : clé hexadécimale de 64 caractères pour chiffrer les clés des entreprises.
-- `RATE_LIMIT_SECRET` : secret aléatoire réservé au serveur pour produire les empreintes anonymisées des adresses IP (à défaut, la clé de service Supabase est utilisée).
+Les clés sandbox de préproduction vont dans `KKIAPAY_PUBLIC_KEY`, `KKIAPAY_PRIVATE_KEY`, `KKIAPAY_SECRET_KEY` et `KKIAPAY_WEBHOOK_SECRET`; activez `KKIAPAY_SANDBOX=true`. Pour les paiements reçus par une entreprise, elle saisit séparément ses clés sandbox dans `/settings/paiements`.
 
-Exécuter [`supabase/schema.sql`](supabase/schema.sql) dans l’éditeur SQL de Supabase. Le schéma verrouille les politiques RLS, installe le limiteur persistant et crée les journaux de webhook réservés au serveur. Dans Authentication → URL Configuration, configurer le domaine du site et ses URL `/auth/callback`. Ajouter ensuite ces mêmes variables serveur dans le déploiement Vercel. Aucune clé privée ou de service ne doit être placée dans une variable `NEXT_PUBLIC_*`.
+Toutes les variables sans préfixe `NEXT_PUBLIC_` doivent rester côté serveur dans Vercel. Ne placez jamais une clé de paiement, un secret Better Auth, Resend, R2, Sentry serveur ou chiffrement dans une variable `NEXT_PUBLIC_*`. `ADMIN_EMAILS` ne confère aucun droit à un compte non vérifié et aucune route publique ne modifie le rôle.
 
-Chaque entreprise qui souhaite recevoir des paiements active son compte marchand KKiaPay dans `/settings/paiements`. Les clés API et le hash secret webhook saisis sont chiffrés avec AES-256-GCM sur le serveur. Dans le tableau de bord KKiaPay, créer un webhook vers l’URL affichée sur cette page et sélectionner `transaction.success` et `transaction.failed`; saisir dans DEVISFLASH le même hash secret que celui défini chez KKiaPay. Pour le compte marchand DEVISFLASH, utiliser `https://<domaine>/api/webhooks/kkiapay` et `KKIAPAY_WEBHOOK_SECRET`. Commencer en Sandbox; passer en réel après activation du marchand et validation du parcours de paiement.
+Pour créer un secret aléatoire de 32 octets localement, PowerShell peut exécuter :
 
-## Parcours et protections
+```powershell
+[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLower()
+```
 
-- L’utilisateur peut préparer un document et son aperçu gratuitement.
-- L’export PDF, le partage WhatsApp, le lien public et le QR ne sont publiés qu’après confirmation serveur d’un paiement DEVISFLASH.
-- Le client final ouvre le lien ou scanne le QR, paie l’entreprise émettrice, et voit le reçu seulement après vérification de la transaction par KKiaPay.
-- Les reçus enregistrent une référence unique, un montant en XOF, le mode et l’heure de paiement. Le tableau de bord ne permet pas de déclarer arbitrairement un document « Payé ».
-- Le webhook journalise chaque notification sans conserver le corps brut, vérifie le hash secret, interroge ensuite l’API KKiaPay et traite les doublons sans délivrer deux fois un même document.
-- Les brouillons restent privés. Les liens précédemment fondés sur le contenu encodé dans un fragment URL ne sont plus acceptés.
-- `/dashboard`, `/admin` et `/settings/paiements` nécessitent une session. Les écritures de statut payé et les droits d’export sont réservés aux routes serveur.
+Copiez le résultat directement dans votre gestionnaire de secrets et `.env.local`; ne le publiez pas dans un dépôt ou un message.
 
-## Fonctionnalités
+## Créer un projet Neon et appliquer les migrations
 
-- `/` : page d’accueil DEVISFLASH.
-- `/signup`, `/login`, `/forgot-password`, `/reset-password` : gestion du compte via Supabase Auth.
-- `/create` : éditeur en quatre étapes et aperçu A4.
-- `/devis/[id]` : document public, approbation d’un devis, paiement client et historique des reçus.
-- `/dashboard` : indicateurs, historique, ouverture, duplication et suppression.
-- `/settings/paiements` : enregistrement chiffré du compte marchand de l’entreprise.
-- `/admin` : indicateurs globaux réservés à l’adresse administrateur.
-
-## Limites de mise en production
-
-La plateforme n’est pas encore connectée à vos projets Supabase ou comptes marchands. Tant que les variables ci-dessus ne sont pas renseignées et que les comptes KKiaPay ne sont pas activés, les paiements échouent de manière fermée et aucun PDF ou QR n’est débloqué. Il faut d’abord décider le montant unitaire DEVISFLASH et tester les clés Sandbox. Les fonctions nécessitant les comptes Vercel/GitHub ou la validation du titulaire ne peuvent pas être publiées depuis ce dossier seul.
-
-Au Bénin, la conformité DGI/MECeF des documents DEVISFLASH est en cours de validation. Un système propre d’entreprise peut devoir être approuvé avant une intégration au dispositif MECeF/e-MECeF. Obtenir une validation réglementaire avant toute présentation du produit comme émetteur de factures normalisées. L’analyse concurrentielle et ses sources sont dans [`STRATEGIE_MARCHE_DEVISFLASH.md`](STRATEGIE_MARCHE_DEVISFLASH.md).
-
-## Contrôles locaux
+Installer et authentifier le CLI Neon :
 
 ```bash
-npm run build
-npm run lint
+npm install --global neonctl
+neonctl auth
 ```
-## Mentions légales, confidentialité et Sentry
 
-Pages publiques : `/cgu`, `/confidentialite`, `/mentions-legales` et `/remboursement`. Compléter tous les champs entre crochets et faire valider les textes au regard du Code du numérique béninois avant ouverture commerciale. La politique renvoie à l’[APDP](https://apdp.bj/) et au [Code du numérique publié par le SGG](https://sgg.gouv.bj/doc/loi-2017-20/download).
+Créer le projet DEVISFLASH. Choisissez la région proche des utilisateurs et conservez la version PostgreSQL proposée ou choisissez PostgreSQL 17 :
 
-L’acceptation des CGU est versionnée, conservée dans `legal_acceptances` et contrôlée à nouveau côté serveur avant la création de tout paiement de déblocage. Appliquer la mise à jour `supabase/schema.sql` avant d’activer cette fonction.
+```bash
+neonctl projects create --name devisflash --pg-version 17
+```
 
-Pour le suivi Sentry, définir `NEXT_PUBLIC_SENTRY_DSN` et/ou `SENTRY_DSN` dans l’environnement du déploiement. La télémétrie et l’envoi de données personnelles par défaut sont désactivés; le taux de traces en production est limité à 10 %. Ajouter `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` et `SENTRY_PROJECT` dans l’environnement CI uniquement si vous souhaitez téléverser les source maps privées.
+Relevez l’identifiant du projet dans la sortie, puis récupérez les deux URL. La première utilise le pooler pour le runtime; la seconde est directe pour les migrations :
 
-`NEXT_PUBLIC_SITE_URL` doit contenir l’URL canonique HTTPS en production afin que les métadonnées Open Graph des liens partagés soient absolues. Les images de prévisualisation sont générées par Next.js pour l’accueil et les documents publics. Les textes des documents publics sont uniquement lus pour les documents déjà publiés.
+```bash
+neonctl connection-string --project-id <PROJECT_ID> --pooled
+neonctl connection-string --project-id <PROJECT_ID>
+```
 
-## Tests
+Placez l’URL avec `-pooler` dans `DATABASE_URL` et l’URL directe dans `DATABASE_URL_MIGRATIONS`. Configurez aussi les variables Better Auth, Resend et R2. Aucune base locale ou distante n’est créée par le dépôt lui-même.
 
-- `npm test` : tests Vitest des calculs HT, remise, TVA, TTC, avance, solde et limites.
-- `npm run test:webhook` : tests du traitement de webhooks KKiaPay.
-- `npm run test:e2e` : parcours navigateur avec une réponse KKiaPay sandbox simulée et contrôle mobile 360 px. Le scénario n’utilise pas un compte marchand réel.
+Les migrations initiales versionnées sont déjà dans `drizzle/`. Pour appliquer les migrations disponibles à la base Neon vide :
+
+```bash
+npm run db:migrate
+```
+
+Pour une évolution ultérieure du schéma, modifiez `lib/db/schema.ts`, générez un nouveau fichier SQL, relisez-le et versionnez-le avant de l’appliquer :
+
+```bash
+npm run db:generate
+npm run db:migrate
+```
+
+`DATABASE_URL_MIGRATIONS` est prioritaire pour `drizzle-kit migrate`. Drizzle inscrit les migrations appliquées dans sa table de suivi. Ne lancez pas de `push` direct en production.
+
+## R2 et e-mails
+
+Créez un compartiment Cloudflare R2 privé et une clé API limitée à ce compartiment. Les fichiers sont envoyés par `/api/storage/logo`; la page `/api/logos/[id]` ne sert un logo que si le document est public ou appartient à l’utilisateur connecté. Les identifiants S3 ne sont jamais envoyés au navigateur.
+
+Dans Resend, vérifiez le domaine d’envoi, puis configurez `EMAIL_FROM`. Better Auth envoie les liens de vérification et de réinitialisation via `lib/email/`.
+
+## Rotation de la clé des comptes marchands
+
+Les secrets marchands sont chiffrés avec AES-256-GCM. Une modification directe de `MERCHANT_KEYS_ENCRYPTION_KEY` rendrait les comptes existants indéchiffrables. Pour une rotation contrôlée :
+
+1. Planifiez une courte maintenance et désactivez temporairement les modifications de comptes marchands et le traitement des paiements.
+2. Dans un environnement serveur local protégé, définissez `DATABASE_URL_MIGRATIONS`, `MERCHANT_KEYS_ENCRYPTION_KEY_OLD` (clé actuelle) et `MERCHANT_KEYS_ENCRYPTION_KEY_NEW` (nouvelle clé aléatoire distincte). Ne mettez pas les clés de rotation dans Vercel.
+3. Exécutez `npm run db:rotate-merchant-keys`. Le script relit et rechiffre chaque ligne dans une transaction; en cas d’échec, la transaction entière est annulée et les valeurs ne sont jamais écrites dans la sortie.
+4. Après le message de réussite, remplacez `MERCHANT_KEYS_ENCRYPTION_KEY` par la nouvelle clé dans Vercel et `.env.local`, redéployez, puis retirez les deux variables temporaires.
+5. Vérifiez le déchiffrement d’un compte marchand de test avant de rouvrir les paiements. Conservez l’ancienne clé dans un coffre hors ligne jusqu’à la fin des vérifications; détruisez-la ensuite selon votre politique de secrets.
+
+Si le script échoue, ne remplacez pas la clé active : corrigez la cause et relancez la rotation avec les deux clés originales.
+
+## Fonctionnalités et sécurité
+
+- `/signup`, `/login`, `/forgot-password`, `/reset-password` : Better Auth et e-mails Resend.
+- `/create` : éditeur en quatre étapes, sauvegarde PostgreSQL et aperçu A4.
+- `/devis/[id]` : document public, approbation, paiement client et reçus.
+- `/dashboard` : indicateurs, historique, duplication et suppression.
+- `/settings/paiements` : enregistrement chiffré du compte marchand de l’entreprise.
+- `/admin` : vues globales réservées aux adresses vérifiées dans `ADMIN_EMAILS`.
+
+Les brouillons sont privés; les routes de données appliquent l’identifiant propriétaire dans leurs requêtes. Le statut d’un document et d’un paiement est écrit par les routes serveur après validation; les données de statut venant du navigateur sont ignorées. Les identifiants de transaction KKiaPay sont uniques en base, et le webhook journalise les événements, vérifie le secret puis revérifie la transaction auprès du prestataire.
+
+Les pages légales sont `/cgu`, `/confidentialite`, `/mentions-legales` et `/remboursement`. Complétez les champs entre crochets et faites valider les textes avant ouverture commerciale. La conformité DGI/MECeF demeure en cours de validation.
+
+## Tests et contrôles
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run test:webhook
+npm run test:e2e
+npm run build
+```
+
+Les tests unitaires couvrent les calculs, l’isolation entre utilisateurs, l’accès admin et l’impossibilité de forcer un statut. Le scénario Playwright simule KKiaPay Sandbox et ne nécessite pas de compte marchand réel.

@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { documents, documentEntitlements, documentPayments, legalAcceptances, merchantPaymentAccounts } from '@/lib/db/schema';
 import type { InvoiceDocument } from '@/lib/types';
 import { isAdminEmail } from '@/lib/auth-session';
+import { makeDraftPayload, ownedDocumentScope } from './authz';
 
 export type AppUser = { id: string; email: string; name: string; emailVerified: boolean };
 
@@ -12,7 +13,7 @@ export async function listOwnedDocuments(ownerId: string) {
 }
 
 export async function getOwnedDocument(id: string, ownerId: string) {
-  const [row] = await db.select().from(documents).where(and(eq(documents.id, id), eq(documents.ownerId, ownerId))).limit(1);
+  const [row] = await db.select().from(documents).where(ownedDocumentScope(id, ownerId)).limit(1);
   return row ?? null;
 }
 
@@ -20,10 +21,10 @@ export async function saveDraft(ownerId: string, input: InvoiceDocument) {
   const existing = await getOwnedDocument(input.id, ownerId);
   if (existing?.isPublic) return { kind: 'published' as const };
   const now = new Date();
-  const document: InvoiceDocument = { ...input, status: 'Brouillon', isPublic: false, updatedAt: now.toISOString() };
+  const document = makeDraftPayload(input, now.toISOString());
   if (existing) {
     const [updated] = await db.update(documents).set({ payload: document, status: 'Brouillon', isPublic: false, updatedAt: now })
-      .where(and(eq(documents.id, input.id), eq(documents.ownerId, ownerId), eq(documents.isPublic, false))).returning({ id: documents.id });
+      .where(and(ownedDocumentScope(input.id, ownerId), eq(documents.isPublic, false))).returning({ id: documents.id });
     return updated ? { kind: 'saved' as const, id: updated.id } : { kind: 'conflict' as const };
   }
   const [created] = await db.insert(documents).values({ id: input.id, ownerId, payload: document, status: 'Brouillon', isPublic: false }).onConflictDoNothing().returning({ id: documents.id });
@@ -31,7 +32,7 @@ export async function saveDraft(ownerId: string, input: InvoiceDocument) {
 }
 
 export async function deleteOwnedDocument(id: string, ownerId: string) {
-  const [deleted] = await db.delete(documents).where(and(eq(documents.id, id), eq(documents.ownerId, ownerId))).returning({ id: documents.id });
+  const [deleted] = await db.delete(documents).where(ownedDocumentScope(id, ownerId)).returning({ id: documents.id });
   return Boolean(deleted);
 }
 

@@ -3,15 +3,6 @@ import { devices, expect, test } from '@playwright/test';
 test.use({ ...devices['Pixel 7'] });
 
 test('création → paiement sandbox simulé → téléchargement PDF', async ({ page }) => {
-  await page.addInitScript(() => {
-    const now = Math.floor(Date.now() / 1000);
-    localStorage.setItem('sb-devisflash-auth-token', JSON.stringify({
-      access_token: 'e2e-access-token', token_type: 'bearer', expires_in: 3600, expires_at: now + 3600,
-      refresh_token: 'e2e-refresh-token', user: { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', email: 'sandbox@example.test' },
-    }));
-  });
-
-  await page.route('https://devisflash.supabase.co/auth/v1/user**', route => route.fulfill({ json: { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', email: 'sandbox@example.test' } }));
   await page.route('**/api/legal/acceptance', route => route.request().method() === 'GET'
     ? route.fulfill({ json: { accepted: false, version: '2026-10-13-v1' } })
     : route.fulfill({ json: { accepted: true, version: '2026-10-13-v1' } }));

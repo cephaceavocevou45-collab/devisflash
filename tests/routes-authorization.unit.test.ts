@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  getAuthSession: vi.fn(),
+  getOwnedDocument: vi.fn(),
+  saveDraft: vi.fn(),
+  deleteOwnedDocument: vi.fn(),
+  hasDocumentEntitlement: vi.fn(),
+  isTermsAccepted: vi.fn(),
+  hasAdminAccess: vi.fn(),
+  latestPendingIntent: vi.fn(),
+  createPaymentIntent: vi.fn(),
+  findPaymentIntent: vi.fn(),
+  settlePayment: vi.fn(),
+  rateLimitResponse: vi.fn(),
+  configuredDocumentPrice: vi.fn(),
+  getPlatformMerchant: vi.fn(),
+  verifyKkiapay: vi.fn(),
+}));
+
+vi.mock('@/lib/auth-session', () => ({ getAuthSession: mocks.getAuthSession }));
+vi.mock('@/lib/db', () => ({ db: {} }));
+vi.mock('@/lib/data/access', () => ({
+  getOwnedDocument: mocks.getOwnedDocument,
+  saveDraft: mocks.saveDraft,
+  deleteOwnedDocument: mocks.deleteOwnedDocument,
+  hasDocumentEntitlement: mocks.hasDocumentEntitlement,
+  isTermsAccepted: mocks.isTermsAccepted,
+  hasAdminAccess: mocks.hasAdminAccess,
+}));
+vi.mock('@/lib/data/payments', () => ({
+  latestPendingIntent: mocks.latestPendingIntent,
+  createPaymentIntent: mocks.createPaymentIntent,
+  findPaymentIntent: mocks.findPaymentIntent,
+  settlePayment: mocks.settlePayment,
+}));
+vi.mock('@/lib/rate-limit', () => ({ rateLimitResponse: mocks.rateLimitResponse }));
+vi.mock('@/lib/payments', () => ({
+  configuredDocumentPrice: mocks.configuredDocumentPrice,
+  getPlatformMerchant: mocks.getPlatformMerchant,
+  verifyKkiapay: mocks.verifyKkiapay,
+}));
+
+import { GET as getDocument } from '@/app/api/documents/[id]/route';
+import { POST as saveDocument, DELETE as removeDocument } from '@/app/api/documents/route';
+import { GET as getAdminOverview } from '@/app/api/admin/overview/route';
+import { POST as startUnlock, PUT as confirmUnlock } from '@/app/api/payments/unlock/route';
+
+const ownerA = { id: 'user-A', email: 'a@example.test', emailVerified: true, name: 'A' };
+const documentB = '11111111-1111-4111-8111-111111111111';
+const documentA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const intentA = { id: '22222222-2222-4222-8222-222222222222', ownerId: ownerA.id, documentId: documentA, kind: 'creator_unlock' as const, amount: 200, partnerId: 'partner-A', status: 'pending', providerTransactionId: null, method: null, performedAt: null, receiptNumber: null, currency: 'XOF', createdAt: new Date() };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv('DATABASE_URL', 'postgresql://test.invalid/db');
+  mocks.getAuthSession.mockResolvedValue({ user: ownerA });
+  mocks.getOwnedDocument.mockResolvedValue(null);
+  mocks.saveDraft.mockResolvedValue({ kind: 'conflict' });
+  mocks.deleteOwnedDocument.mockResolvedValue(false);
+  mocks.hasDocumentEntitlement.mockResolvedValue(null);
+  mocks.isTermsAccepted.mockResolvedValue(true);
+  mocks.hasAdminAccess.mockReturnValue(false);
+  mocks.rateLimitResponse.mockResolvedValue(null);
+  mocks.configuredDocumentPrice.mockReturnValue(200);
+  mocks.getPlatformMerchant.mockReturnValue({ publicKey: 'sandbox-key', privateKey: 'private', secretKey: 'secret', sandbox: true });
+  mocks.latestPendingIntent.mockResolvedValue(null);
+  mocks.createPaymentIntent.mockResolvedValue(intentA);
+});
+
+describe('API tenant authorization', () => {
+  it('A ne peut pas lire le document privé de B', async () => {
+    const response = await getDocument(new Request('http://local'), { params: Promise.resolve({ id: documentB }) });
+    expect(response.status).toBe(404);
+    expect(mocks.getOwnedDocument).toHaveBeenCalledWith(documentB, ownerA.id);
+  });
+
+  it('A ne peut pas modifier ni supprimer le document de B', async () => {
+    const payload = { id: documentB, business: { name: 'Atelier' }, client: { name: 'Client' }, items: [{ id: 'line', description: 'service', quantity: 1, unitPrice: 100 }] };
+    const update = await saveDocument(new Request('http://local/api/documents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) }));
+    const removal = await removeDocument(new Request(`http://local/api/documents?id=${documentB}`, { method: 'DELETE' }));
+    expect(update.status).toBe(409);
+    expect(removal.status).toBe(404);
+    expect(mocks.saveDraft).toHaveBeenCalledWith(ownerA.id, expect.objectContaining({ id: documentB }));
+    expect(mocks.deleteOwnedDocument).toHaveBeenCalledWith(documentB, ownerA.id);
+  });
+
+  it('A ne peut pas créer ou confirmer le déblocage du document de B', async () => {
+    const start = await startUnlock(new Request('http://local/api/payments/unlock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: documentB }) }));
+    expect(start.status).toBe(404);
+    expect(mocks.createPaymentIntent).not.toHaveBeenCalled();
+
+    mocks.findPaymentIntent.mockResolvedValue(null);
+    const confirmation = await confirmUnlock(new Request('http://local/api/payments/unlock', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ intentId: 'intent-B', transactionId: 'tx-B' }) }));
+    expect(confirmation.status).toBe(404);
+    expect(mocks.findPaymentIntent).toHaveBeenCalledWith('intent-B', ownerA.id, 'creator_unlock');
+    expect(mocks.verifyKkiapay).not.toHaveBeenCalled();
+  });
+
+  it('un non-admin ne peut pas appeler la route admin', async () => {
+    const response = await getAdminOverview();
+    expect(response.status).toBe(403);
+  });
+
+  it('le client ne peut pas imposer le statut du paiement dans sa requête', async () => {
+    mocks.findPaymentIntent.mockResolvedValueOnce(intentA).mockResolvedValueOnce({ ...intentA, status: 'success', receiptNumber: 'DF-2026-22222222' });
+    mocks.getOwnedDocument.mockResolvedValue({ id: documentA, ownerId: ownerA.id, isPublic: false });
+    mocks.verifyKkiapay.mockResolvedValue({ status: 'SUCCESS', transactionId: 'tx-verified', amount: 200, partnerId: 'partner-A', method: 'Mobile Money', performedAt: '2026-10-13T00:00:00.000Z' });
+    mocks.settlePayment.mockResolvedValue('applied');
+    const response = await confirmUnlock(new Request('http://local/api/payments/unlock', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ intentId: intentA.id, transactionId: 'tx-verified', status: 'Payé', ownerId: 'user-B' }) }));
+    expect(response.status).toBe(200);
+    expect(mocks.settlePayment).toHaveBeenCalledWith(intentA.id, 'tx-verified', 'success', 'Mobile Money', '2026-10-13T00:00:00.000Z');
+  });
+});

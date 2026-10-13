@@ -3,25 +3,32 @@ import { createDecipheriv, createCipheriv, randomBytes } from 'node:crypto';
 
 export type MerchantKeys = { publicKey: string; privateKey: string; secretKey: string; webhookSecret?: string; sandbox: boolean };
 
-function encryptionKey() {
-  const raw = process.env.MERCHANT_KEYS_ENCRYPTION_KEY;
+function encryptionKey(raw: string | undefined = process.env.MERCHANT_KEYS_ENCRYPTION_KEY) {
   if (!raw || !/^[a-f0-9]{64}$/i.test(raw)) throw new Error('MERCHANT_KEYS_ENCRYPTION_KEY doit contenir 64 caractères hexadécimaux.');
   return Buffer.from(raw, 'hex');
 }
 
-export function encryptMerchantKeys(keys: MerchantKeys) {
+export function encryptMerchantKeysWithKey(keys: MerchantKeys, rawKey: string) {
   const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', encryptionKey(), iv);
+  const cipher = createCipheriv('aes-256-gcm', encryptionKey(rawKey), iv);
   const encrypted = Buffer.concat([cipher.update(JSON.stringify(keys), 'utf8'), cipher.final()]);
   return [iv, cipher.getAuthTag(), encrypted].map((part) => part.toString('base64url')).join('.');
 }
 
-export function decryptMerchantKeys(value: string): MerchantKeys {
+export function encryptMerchantKeys(keys: MerchantKeys) {
+  return encryptMerchantKeysWithKey(keys, process.env.MERCHANT_KEYS_ENCRYPTION_KEY || '');
+}
+
+export function decryptMerchantKeysWithKey(value: string, rawKey: string): MerchantKeys {
   const [ivText, tagText, encryptedText] = value.split('.');
   if (!ivText || !tagText || !encryptedText) throw new Error('Clés marchand illisibles.');
-  const decipher = createDecipheriv('aes-256-gcm', encryptionKey(), Buffer.from(ivText, 'base64url'));
+  const decipher = createDecipheriv('aes-256-gcm', encryptionKey(rawKey), Buffer.from(ivText, 'base64url'));
   decipher.setAuthTag(Buffer.from(tagText, 'base64url'));
   return JSON.parse(Buffer.concat([decipher.update(Buffer.from(encryptedText, 'base64url')), decipher.final()]).toString('utf8')) as MerchantKeys;
+}
+
+export function decryptMerchantKeys(value: string): MerchantKeys {
+  return decryptMerchantKeysWithKey(value, process.env.MERCHANT_KEYS_ENCRYPTION_KEY || '');
 }
 
 export function getPlatformMerchant(): MerchantKeys | null {
