@@ -12,7 +12,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!row) return NextResponse.json({ error: 'Document public introuvable.' }, { status: 404 });
   const receipts = await getSuccessfulCustomerReceipts(id);
   const payload = row.payload as InvoiceDocument;
-  return NextResponse.json({ document: { ...payload, type: payload.type === 'Facture' ? 'Proforma' : payload.type, id: row.id, status: row.status, isPublic: true }, receipts }, { headers: { 'Cache-Control': 'public, max-age=30, stale-while-revalidate=60' } });
+  const publicPayload: InvoiceDocument = {
+    ...payload,
+    business: { ...payload.business, phone: '' },
+    client: { ...payload.client, phone: '' },
+    notes: '',
+  };
+  return NextResponse.json({ document: { ...publicPayload, type: payload.type === 'Facture' ? 'Proforma' : payload.type, id: row.id, status: row.status, isPublic: true }, receipts }, { headers: { 'Cache-Control': 'public, max-age=30, stale-while-revalidate=60' } });
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
