@@ -60,6 +60,10 @@ npm run dev
 
 Les clés sandbox de préproduction vont dans `KKIAPAY_PUBLIC_KEY`, `KKIAPAY_PRIVATE_KEY`, `KKIAPAY_SECRET_KEY` et `KKIAPAY_WEBHOOK_SECRET`; activez `KKIAPAY_SANDBOX=true`. Pour les paiements reçus par une entreprise, elle saisit séparément ses clés sandbox dans `/settings/paiements`.
 
+### Limitation des tentatives d’authentification
+
+Better Auth utilise explicitement le stockage PostgreSQL (`rate_limit`) au lieu de sa mémoire locale, afin de partager les compteurs entre les instances serverless Vercel. La limite générale est de 60 requêtes par IP et par minute; les règles dédiées sont 5 connexions par minute, 5 inscriptions par heure et 3 demandes de réinitialisation par heure. La migration Drizzle crée cette table; ne la supprimez pas après déploiement.
+
 Toutes les variables sans préfixe `NEXT_PUBLIC_` doivent rester côté serveur dans Vercel. Ne placez jamais une clé de paiement, un secret Better Auth, Resend, R2, Sentry serveur ou chiffrement dans une variable `NEXT_PUBLIC_*`. `ADMIN_EMAILS` ne confère aucun droit à un compte non vérifié et aucune route publique ne modifie le rôle.
 
 Pour créer un secret aléatoire de 32 octets localement, PowerShell peut exécuter :

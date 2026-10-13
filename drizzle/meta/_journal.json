@@ -15,6 +15,13 @@
       "when": 1791891872177,
       "tag": "0001_tenant-constraints",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791900088817,
+      "tag": "0002_heavy_nightshade",
+      "breakpoints": true
     }
   ]
 }

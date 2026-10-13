@@ -2,8 +2,9 @@ import 'server-only';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { db } from '@/lib/db';
-import { account, session, user, verification } from '@/lib/db/schema';
+import { account, rateLimit, session, user, verification } from '@/lib/db/schema';
 import { sendTransactionalEmail } from '@/lib/email';
+import { authRateLimitConfig } from '@/lib/auth-rate-limit-config';
 
 const secret = process.env.BETTER_AUTH_SECRET;
 
@@ -15,8 +16,9 @@ export const auth = betterAuth({
   secret: secret || 'build-only-secret-not-valid-for-running-auth-00000000000000000000',
   database: drizzleAdapter(db, {
     provider: 'pg',
-    schema: { user, session, account, verification },
+    schema: { user, session, account, verification, rateLimit },
   }),
+  rateLimit: authRateLimitConfig,
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
