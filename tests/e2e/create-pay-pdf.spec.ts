@@ -12,11 +12,20 @@ test('création → paiement sandbox simulé → téléchargement PDF', async ({
     : route.fulfill({ json: { ok: true, documentId: '11111111-1111-4111-8111-111111111111', receiptNumber: 'DF-E2E-SANDBOX' } }));
   await page.route('https://cdn.kkiapay.me/k.js', route => route.fulfill({ contentType: 'application/javascript', body: `window.addSuccessListener=(callback)=>window.__kkiapaySuccess=callback;window.addFailedListener=()=>{};window.openKkiapayWidget=()=>setTimeout(()=>window.__kkiapaySuccess({transactionId:'e2e-sandbox-transaction'}),20);` }));
 
-  await page.goto('/create');
+  const pageResponse = await page.goto('/create');
+  const csp = pageResponse?.headers()['content-security-policy'] || '';
+  expect(csp).toContain('https://cdn.kkiapay.me');
+  expect(csp).toContain('https://*.kkiapay.me');
+  expect(csp).toContain('frame-src');
+  expect(csp).toContain('https://*.r2.cloudflarestorage.com');
+  expect(pageResponse?.headers()['x-frame-options']).toBe('DENY');
+  expect(pageResponse?.headers()['x-content-type-options']).toBe('nosniff');
+  expect(pageResponse?.headers()['referrer-policy']).toBe('strict-origin-when-cross-origin');
   await page.getByLabel('Nom de l’entreprise *').fill('Macevo Studio');
   await page.getByLabel('Téléphone *').fill('+229 0157179683');
   await page.getByLabel('Nom du client *').fill('Client Sandbox');
   await page.getByRole('button', { name: 'Continuer' }).click();
+  await expect(page.getByText('ÉTAPE 2 SUR 4 · ITEMS')).toBeVisible({ timeout: 5_000 });
   await page.getByLabel('Désignation').fill('Création de logo');
   await page.getByLabel('Prix unitaire FCFA').fill('25000');
   await page.getByRole('button', { name: 'Continuer' }).click();
