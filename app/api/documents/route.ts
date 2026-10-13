@@ -1,6 +1,52 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseServer } from '@/lib/supabase/server';
+import { getAuthSession } from '@/lib/auth-session';
+import { deleteOwnedDocument, listOwnedDocuments, saveDraft } from '@/lib/data/access';
 import type { InvoiceDocument } from '@/lib/types';
-export async function GET(){const supabase=await getSupabaseServer();if(!supabase)return NextResponse.json({documents:[],localOnly:true});const {data:{user}}=await supabase.auth.getUser();if(!user)return NextResponse.json({documents:[],localOnly:true});const {data,error}=await supabase.from('documents').select('id,payload,status,updated_at').eq('owner_id',user.id).order('updated_at',{ascending:false});if(error)return NextResponse.json({error:error.message},{status:500});const documents=(data||[]).map(row=>({...row.payload as InvoiceDocument,id:row.id,status:row.status,updatedAt:row.updated_at}));return NextResponse.json({documents});}
-export async function POST(request:Request){const supabase=await getSupabaseServer();if(!supabase)return NextResponse.json({error:'Supabase non configuré.'},{status:503});const {data:{user}}=await supabase.auth.getUser();if(!user)return NextResponse.json({error:'Connectez-vous pour synchroniser vos documents. Le brouillon local est conservé.'},{status:401});let document:InvoiceDocument;try{document=await request.json();}catch{return NextResponse.json({error:'Document invalide.'},{status:400});}if(!document?.id||!document.business?.name||!Array.isArray(document.items))return NextResponse.json({error:'Champs du document manquants.'},{status:400});const existing=await supabase.from('documents').select('is_public').eq('id',document.id).eq('owner_id',user.id).maybeSingle();if(existing.data?.is_public)return NextResponse.json({error:'Ce document est déjà publié. Dupliquez-le pour créer une nouvelle version.'},{status:409});const safe={...document,status:'Brouillon' as const,isPublic:false};const row={id:safe.id,owner_id:user.id,payload:safe,status:'Brouillon',is_public:false,updated_at:new Date().toISOString()};const {error}=await supabase.from('documents').upsert(row,{onConflict:'id'});if(error)return NextResponse.json({error:error.message},{status:500});return NextResponse.json({ok:true,id:safe.id});}
-export async function DELETE(request:Request){const supabase=await getSupabaseServer();if(!supabase)return NextResponse.json({error:'Supabase non configuré.'},{status:503});const {data:{user}}=await supabase.auth.getUser();if(!user)return NextResponse.json({error:'Connexion requise.'},{status:401});const id=new URL(request.url).searchParams.get('id');if(!id)return NextResponse.json({error:'Identifiant manquant.'},{status:400});const {error}=await supabase.from('documents').delete().eq('id',id).eq('owner_id',user.id);if(error)return NextResponse.json({error:error.message},{status:500});return NextResponse.json({ok:true});}
+
+export async function GET() {
+  if (!process.env.DATABASE_URL) return NextResponse.json({ error: 'Base de données non configurée.' }, { status: 503 });
+  const session = await getAuthSession();
+  if (!session?.user) return NextResponse.json({ error: 'Connexion requise.' }, { status: 401 });
+  try {
+    const rows = await listOwnedDocuments(session.user.id);
+    const documents = rows.map((row) => ({ ...(row.payload as InvoiceDocument), id: row.id, status: row.status, isPublic: row.isPublic, updatedAt: row.updatedAt.toISOString() }));
+    return NextResponse.json({ documents }, { headers: { 'Cache-Control': 'private, no-store' } });
+  } catch { return NextResponse.json({ error: 'Impossible de charger les documents.' }, { status: 500 }); }
+}
+
+export async function POST(request: Request) {
+  if (!process.env.DATABASE_URL) return NextResponse.json({ error: 'Base de données non configurée.' }, { status: 503 });
+  const session = await getAuthSession();
+  if (!session?.user) return NextResponse.json({ error: 'Connexion requise pour synchroniser vos documents.' }, { status: 401 });
+  const input = await request.json().catch(() => null) as InvoiceDocument | null;
+  if (!input || typeof input.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(input.id)
+    || typeof input.business?.name !== 'string' || !input.business.name.trim()
+    || typeof input.client?.name !== 'string' || !Array.isArray(input.items)
+    || input.items.length < 1 || input.items.length > 100) {
+    return NextResponse.json({ error: 'Champs du document manquants ou invalides.' }, { status: 400 });
+  }
+  if (input.items.some((item) => !item || typeof item.description !== 'string'
+    || !Number.isFinite(item.quantity) || item.quantity < 0 || item.quantity > 1_000_000
+    || !Number.isFinite(item.unitPrice) || item.unitPrice < 0 || item.unitPrice > 1_000_000_000)) {
+    return NextResponse.json({ error: 'Une ligne du document est invalide.' }, { status: 400 });
+  }
+  try {
+    const result = await saveDraft(session.user.id, input);
+    if (result.kind === 'published') return NextResponse.json({ error: 'Ce document est déjà publié. Dupliquez-le pour créer une nouvelle version.' }, { status: 409 });
+    if (result.kind === 'conflict') return NextResponse.json({ error: 'Cet identifiant de document est déjà utilisé.' }, { status: 409 });
+    return NextResponse.json({ ok: true, id: result.id });
+  } catch { return NextResponse.json({ error: 'Impossible d’enregistrer le brouillon.' }, { status: 500 }); }
+}
+
+export async function DELETE(request: Request) {
+  if (!process.env.DATABASE_URL) return NextResponse.json({ error: 'Base de données non configurée.' }, { status: 503 });
+  const session = await getAuthSession();
+  if (!session?.user) return NextResponse.json({ error: 'Connexion requise.' }, { status: 401 });
+  const id = new URL(request.url).searchParams.get('id');
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: 'Identifiant invalide.' }, { status: 400 });
+  try {
+    const deleted = await deleteOwnedDocument(id, session.user.id);
+    if (!deleted) return NextResponse.json({ error: 'Document introuvable.' }, { status: 404 });
+    return NextResponse.json({ ok: true });
+  } catch { return NextResponse.json({ error: 'Suppression impossible.' }, { status: 500 }); }
+}

@@ -1,15 +1,20 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseServer } from '@/lib/supabase/server';
+import { and, eq } from 'drizzle-orm';
+import { getAuthSession } from '@/lib/auth-session';
+import { db } from '@/lib/db';
+import { documentPayments, documents } from '@/lib/db/schema';
+import { hasDocumentEntitlement } from '@/lib/data/access';
+
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const session = await getAuthSession();
+  if (!session?.user) return NextResponse.json({ error: 'Connexion requise.' }, { status: 401 });
   const { id } = await params;
-  const supabase = await getSupabaseServer();
-  if (!supabase) return NextResponse.json({ error: 'Service de compte non configuré.' }, { status: 503 });
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'Connexion requise.' }, { status: 401 });
-  const { data, error } = await supabase.from('document_entitlements').select('document_id,payment_id').eq('document_id', id).eq('owner_id', user.id).maybeSingle();
-  if (error) return NextResponse.json({ error: 'Impossible de vérifier le paiement.' }, { status: 500 });
-  if (!data) return NextResponse.json({ unlocked: false });
-  const { data: document } = await supabase.from('documents').select('status').eq('id', id).eq('owner_id', user.id).maybeSingle();
-  const { data: payment } = await supabase.from('document_payments').select('receipt_number').eq('id', data.payment_id).eq('owner_id', user.id).maybeSingle();
-  return NextResponse.json({ unlocked: true, status: document?.status ?? 'En attente', receiptNumber: payment?.receipt_number ?? null });
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ unlocked: false });
+  const entitlement = await hasDocumentEntitlement(id, session.user.id);
+  if (!entitlement) return NextResponse.json({ unlocked: false });
+  const [document] = await db.select({ status: documents.status }).from(documents)
+    .where(and(eq(documents.id, id), eq(documents.ownerId, session.user.id))).limit(1);
+  const [payment] = await db.select({ receiptNumber: documentPayments.receiptNumber }).from(documentPayments)
+    .where(and(eq(documentPayments.id, entitlement.paymentId), eq(documentPayments.ownerId, session.user.id))).limit(1);
+  return NextResponse.json({ unlocked: true, status: document?.status ?? 'En attente', receiptNumber: payment?.receiptNumber ?? null }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

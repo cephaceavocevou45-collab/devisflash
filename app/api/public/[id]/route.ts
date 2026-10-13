@@ -1,7 +1,28 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseServer } from '@/lib/supabase/server';
-import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { getPublicDocument, getSuccessfulCustomerReceipts, approvePublicQuote } from '@/lib/data/access';
 import { rateLimitResponse } from '@/lib/rate-limit';
 import type { InvoiceDocument } from '@/lib/types';
-export async function GET(request:Request,{params}:{params:Promise<{id:string}>}){const limited=await rateLimitResponse(request,'public-document-read',60);if(limited)return limited;const {id}=await params;const admin=getSupabaseAdmin();if(!admin)return NextResponse.json({error:'Service distant indisponible.'},{status:503});const {data,error}=await admin.from('documents').select('id,payload,status,is_public').eq('id',id).eq('is_public',true).maybeSingle();if(error||!data)return NextResponse.json({error:'Document public introuvable.'},{status:404});const {data:receipts}=await admin.from('document_payments').select('receipt_number,amount,currency,method,performed_at').eq('document_id',id).eq('kind','customer_invoice').eq('status','success').order('performed_at',{ascending:false});return NextResponse.json({document:{...data.payload as InvoiceDocument,type:(data.payload as InvoiceDocument).type==='Facture'?'Proforma':(data.payload as InvoiceDocument).type,id:data.id,status:data.status,isPublic:true},receipts:receipts||[]});}
-export async function POST(request:Request,{params}:{params:Promise<{id:string}>}){const limited=await rateLimitResponse(request,'public-quote-approval',8);if(limited)return limited;const {id}=await params;const supabase=await getSupabaseServer();if(!supabase)return NextResponse.json({error:'Service distant indisponible.'},{status:503});const {data,error}=await supabase.rpc('approve_quote',{document_id:id});if(error)return NextResponse.json({error:'Approbation non disponible.'},{status:400});if(!data)return NextResponse.json({error:'Devis introuvable ou déjà fermé.'},{status:404});return NextResponse.json({ok:true,status:'Approuvé'});}
+
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const limited = await rateLimitResponse(request, 'public-document-read', 60);
+  if (limited) return limited;
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: 'Document public introuvable.' }, { status: 404 });
+  const row = await getPublicDocument(id);
+  if (!row) return NextResponse.json({ error: 'Document public introuvable.' }, { status: 404 });
+  const receipts = await getSuccessfulCustomerReceipts(id);
+  const payload = row.payload as InvoiceDocument;
+  return NextResponse.json({ document: { ...payload, type: payload.type === 'Facture' ? 'Proforma' : payload.type, id: row.id, status: row.status, isPublic: true }, receipts }, { headers: { 'Cache-Control': 'public, max-age=30, stale-while-revalidate=60' } });
+}
+
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const limited = await rateLimitResponse(request, 'public-quote-approval', 8);
+  if (limited) return limited;
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: 'Devis introuvable ou déjà fermé.' }, { status: 404 });
+  try {
+    const approved = await approvePublicQuote(id);
+    if (!approved) return NextResponse.json({ error: 'Devis introuvable ou déjà fermé.' }, { status: 404 });
+    return NextResponse.json({ ok: true, status: 'Approuvé' });
+  } catch { return NextResponse.json({ error: 'Approbation non disponible.' }, { status: 503 }); }
+}
