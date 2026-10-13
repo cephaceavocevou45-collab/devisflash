@@ -3,6 +3,7 @@ import { encryptMerchantKeys, type MerchantKeys } from '@/lib/payments';
 import { getAuthSession } from '@/lib/auth-session';
 import { getOwnedMerchantAccount, saveOwnedMerchantAccount } from '@/lib/data/access';
 import { rateLimitResponse } from '@/lib/rate-limit';
+import { sameOriginError } from '@/lib/security/origin';
 
 export const runtime = 'nodejs';
 
@@ -16,6 +17,8 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const originError = sameOriginError(request);
+  if (originError) return originError;
   const session = await getAuthSession();
   if (!session?.user) return NextResponse.json({ error: 'Connexion requise.' }, { status: 401 });
   const limited = await rateLimitResponse(request, 'merchant-account-update', 5);

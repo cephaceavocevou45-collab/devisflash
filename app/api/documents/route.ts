@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthSession } from '@/lib/auth-session';
 import { deleteOwnedDocument, listOwnedDocuments, saveDraft } from '@/lib/data/access';
+import { sameOriginError } from '@/lib/security/origin';
 import type { InvoiceDocument } from '@/lib/types';
 
 export async function GET() {
@@ -15,6 +16,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const originError = sameOriginError(request);
+  if (originError) return originError;
   if (!process.env.DATABASE_URL) return NextResponse.json({ error: 'Base de données non configurée.' }, { status: 503 });
   const session = await getAuthSession();
   if (!session?.user) return NextResponse.json({ error: 'Connexion requise pour synchroniser vos documents.' }, { status: 401 });
@@ -39,6 +42,8 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const originError = sameOriginError(request);
+  if (originError) return originError;
   if (!process.env.DATABASE_URL) return NextResponse.json({ error: 'Base de données non configurée.' }, { status: 503 });
   const session = await getAuthSession();
   if (!session?.user) return NextResponse.json({ error: 'Connexion requise.' }, { status: 401 });

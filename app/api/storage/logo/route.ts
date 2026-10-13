@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getAuthSession } from '@/lib/auth-session';
 import { rateLimitResponse } from '@/lib/rate-limit';
 import { putLogo } from '@/lib/storage/r2';
+import { sameOriginError } from '@/lib/security/origin';
 
 export const runtime = 'nodejs';
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
@@ -15,6 +16,8 @@ function validImage(bytes: Uint8Array, type: string) {
 }
 
 export async function POST(request: Request) {
+  const originError = sameOriginError(request);
+  if (originError) return originError;
   const session = await getAuthSession();
   if (!session?.user) return NextResponse.json({ error: 'Connectez-vous pour envoyer un logo.' }, { status: 401 });
   const limited = await rateLimitResponse(request, 'logo-upload', 10);

@@ -9,10 +9,13 @@ import { documentPayments } from '@/lib/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { TERMS_VERSION } from '@/lib/legal';
+import { sameOriginError } from '@/lib/security/origin';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
+  const originError = sameOriginError(request);
+  if (originError) return originError;
   const session = await getAuthSession();
   if (!session?.user) return NextResponse.json({ error: 'Connectez-vous pour acheter un export.' }, { status: 401 });
   if (!session.user.emailVerified) return NextResponse.json({ error: 'Confirmez votre adresse e-mail pour continuer.' }, { status: 403 });
@@ -40,6 +43,8 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const originError = sameOriginError(request);
+  if (originError) return originError;
   const session = await getAuthSession();
   if (!session?.user) return NextResponse.json({ error: 'Connexion requise.' }, { status: 401 });
   const limited = await rateLimitResponse(request, 'creator-payment-confirm', 10);
