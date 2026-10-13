@@ -1,0 +1,24 @@
+.next/
+node_modules/
+.env*
+!.env.example
+out/
+*.tsbuildinfo
+
+# Journaux locaux
+*.log
+logs/
+
+# Clés privées et certificats locaux
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Données locales et sauvegardes
+/postgres-data/
+/backend/storage-local/
+*.dump
+*.backup
+*.sql.gz
+/secrets/
