@@ -1,9 +1,10 @@
 import 'server-only';
 
-/** The administrator's address is checked only on the server. It is not a client role claim. */
-export const ADMIN_EMAIL=(process.env.ADMIN_EMAIL||'cephacemacevo@gmail.com').trim().toLowerCase();
+/** Administrator membership comes only from a server environment allowlist. */
+const ADMIN_EMAILS = new Set((process.env.ADMIN_EMAILS || '')
+  .split(',').map((email) => email.trim().toLowerCase()).filter(Boolean));
 
-export function isVerifiedAdmin(user: { email?: string; email_confirmed_at?: string | null } | null | undefined) {
-  return Boolean(user?.email_confirmed_at)
-    && user?.email?.trim().toLowerCase() === ADMIN_EMAIL;
+export function isVerifiedAdmin(user: { email?: string | null; emailVerified?: boolean; email_confirmed_at?: string | null } | null | undefined) {
+  const verified = Boolean(user?.emailVerified || user?.email_confirmed_at);
+  return verified && Boolean(user?.email && ADMIN_EMAILS.has(user.email.trim().toLowerCase()));
 }

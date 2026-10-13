@@ -5,7 +5,7 @@ import { ArrowRight, ArrowUpRight, BarChart3, Check, Clock3, Copy, FilePlus2, Fi
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { calculate, InvoiceDocument, money } from '@/lib/types';
-import { getSupabaseBrowser } from '@/lib/supabase/browser';
+import { authClient } from '@/lib/auth-client';
 
 const KEY='devisflash.next.documents';
 const displayType=(type:InvoiceDocument['type'])=>type==='Facture'?'Proforma':type;
@@ -17,7 +17,7 @@ function Metric({label,value,caption,icon,tone}:{label:string;value:number;capti
 }
 export function Dashboard(){
   const router=useRouter();const [docs,setDocs]=useState<InvoiceDocument[]>([]);const [q,setQ]=useState('');const [remoteIds,setRemoteIds]=useState<string[]>([]);const [toast,setToast]=useState('');const [isAdmin,setIsAdmin]=useState(false);
-  useEffect(()=>{try{setDocs(JSON.parse(localStorage.getItem(KEY)||'[]'));}catch{}const supabase=getSupabaseBrowser();if(supabase)supabase.auth.getUser().then(({data})=>setIsAdmin(data.user?.email?.trim().toLowerCase()==='cephacemacevo@gmail.com'));fetch('/api/documents').then(r=>r.ok?r.json():null).then(data=>{if(data?.documents?.length){setRemoteIds(data.documents.map((d:InvoiceDocument)=>d.id));setDocs(old=>{const map=new Map(old.map(d=>[d.id,d]));data.documents.forEach((d:InvoiceDocument)=>map.set(d.id,d));const merged=[...map.values()].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));localStorage.setItem(KEY,JSON.stringify(merged));return merged;});}}).catch(()=>{});},[]);
+  useEffect(()=>{try{setDocs(JSON.parse(localStorage.getItem(KEY)||'[]'));}catch{}fetch('/api/account',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>setIsAdmin(Boolean(data?.user?.isAdmin))).catch(()=>{});fetch('/api/documents').then(r=>r.ok?r.json():null).then(data=>{if(data?.documents?.length){setRemoteIds(data.documents.map((d:InvoiceDocument)=>d.id));setDocs(old=>{const map=new Map(old.map(d=>[d.id,d]));data.documents.forEach((d:InvoiceDocument)=>map.set(d.id,d));const merged=[...map.values()].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));localStorage.setItem(KEY,JSON.stringify(merged));return merged;});}}).catch(()=>{});},[]);
   const visible=docs.filter(d=>`${d.client.name} ${displayType(d.type)} ${d.id}`.toLowerCase().includes(q.toLowerCase()));
   const paid=docs.filter(d=>d.status==='Payé').reduce((s,d)=>s+calculate(d).totalTTC,0);
   const totalRevenue=docs.reduce((s,d)=>s+calculate(d).totalTTC,0);
@@ -28,7 +28,7 @@ export function Dashboard(){
   const points=monthly.map((m,i)=>`${40+i*110},${194-(m.value/max)*145}`).join(' ');
   const area=`M ${points.replaceAll(' ',',')} L 590,205 L 40,205 Z`;
   function notify(msg:string){setToast(msg);window.setTimeout(()=>setToast(''),2400)}
-  async function signOut(){const supabase=getSupabaseBrowser();if(!supabase){router.replace('/login');return;}const {error}=await supabase.auth.signOut();if(error){notify('La déconnexion a échoué. Réessayez.');return;}router.replace('/login');router.refresh();}
+  async function signOut(){const {error}=await authClient.signOut();if(error){notify('La déconnexion a échoué. Réessayez.');return;}router.replace('/login');router.refresh();}
   function store(list:InvoiceDocument[]){setDocs(list);localStorage.setItem(KEY,JSON.stringify(list));}
   function open(d:InvoiceDocument){if(!remoteIds.includes(d.id)){notify('Ce brouillon local doit être synchronisé avec votre compte avant publication.');return;}router.push(d.isPublic?`/devis/${d.id}`:`/create?documentId=${d.id}`)}
   async function duplicate(d:InvoiceDocument){const copy={...d,id:crypto.randomUUID(),date:new Date().toISOString().slice(0,10),status:'Brouillon' as const,isPublic:false,items:d.items.map(i=>({...i,id:crypto.randomUUID()})),createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};if(remoteIds.includes(d.id)){const response=await fetch('/api/documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(copy)});if(!response.ok){notify('La copie n’a pas pu être synchronisée.');return;}setRemoteIds(v=>[copy.id,...v]);}store([copy,...docs]);notify('Document dupliqué.');}

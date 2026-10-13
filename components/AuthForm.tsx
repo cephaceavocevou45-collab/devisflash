@@ -1,9 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole, Mail, ShieldCheck, Sparkles, UserRound, Zap } from 'lucide-react';
-import { getSupabaseBrowser } from '@/lib/supabase/browser';
+import { authClient } from '@/lib/auth-client';
 
 type AuthMode='login'|'signup'|'forgot'|'reset';
 const copy={
@@ -14,26 +14,23 @@ const copy={
 };
 
 export function AuthForm({mode}:{mode:AuthMode}){
-  const router=useRouter();const [email,setEmail]=useState('');const [name,setName]=useState('');const [password,setPassword]=useState('');const [confirm,setConfirm]=useState('');const [showPassword,setShowPassword]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [success,setSuccess]=useState('');const [authConfigured,setAuthConfigured]=useState(true);
-  useEffect(()=>{if(!getSupabaseBrowser()){setAuthConfigured(false);setError('Supabase n’est pas configuré pour cette application. Renseignez NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_ANON_KEY dans .env.local, puis redémarrez le serveur. Vous trouverez ces valeurs dans Supabase : Paramètres du projet → API.');}},[]);
+  const router=useRouter();const [email,setEmail]=useState('');const [name,setName]=useState('');const [password,setPassword]=useState('');const [confirm,setConfirm]=useState('');const [showPassword,setShowPassword]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [success,setSuccess]=useState('');
   const text=copy[mode];
   async function submit(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setError('');setSuccess('');
     if(mode==='signup'&&password.length<8){setError('Votre mot de passe doit contenir au moins 8 caractères.');return;}
     if((mode==='signup'||mode==='reset')&&password!==confirm){setError('Les deux mots de passe ne correspondent pas.');return;}
-    const supabase=getSupabaseBrowser();if(!supabase){setError('Supabase n’est pas configuré. Renseignez NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_ANON_KEY dans .env.local, puis redémarrez le serveur.');return;}
     setBusy(true);
     try{
       if(mode==='signup'){
-        const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:name.trim()},emailRedirectTo:`${location.origin}/auth/callback?next=/dashboard`}});
-        if(error)throw error;
-        if(data.session){router.replace('/dashboard');router.refresh();return;}
+        const {error}=await authClient.signUp.email({email,password,name:name.trim(),callbackURL:'/dashboard'});
+        if(error)throw new Error(error.message);
         setSuccess('Votre compte est créé. Consultez votre boîte e-mail pour confirmer votre adresse et activer votre espace.');
       }else if(mode==='login'){
-        const {error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;const requested=new URLSearchParams(location.search).get('next');let destination='/dashboard';if(requested?.startsWith('/')){const target=new URL(requested,location.origin);if(target.origin===location.origin)destination=`${target.pathname}${target.search}${target.hash}`;}router.replace(destination);router.refresh();return;
+        const {error}=await authClient.signIn.email({email,password,callbackURL:'/dashboard'});if(error)throw new Error(error.message);const requested=new URLSearchParams(location.search).get('next');let destination='/dashboard';if(requested?.startsWith('/')){const target=new URL(requested,location.origin);if(target.origin===location.origin)destination=`${target.pathname}${target.search}${target.hash}`;}router.replace(destination);router.refresh();return;
       }else if(mode==='forgot'){
-        const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:`${location.origin}/auth/callback?next=/reset-password`});if(error)throw error;setSuccess('Si un compte correspond à cette adresse, un lien de réinitialisation vient de vous être envoyé. Pensez à vérifier vos courriers indésirables.');
+        const {error}=await authClient.requestPasswordReset({email,redirectTo:`${location.origin}/reset-password`});if(error)throw new Error(error.message);setSuccess('Si un compte correspond à cette adresse, un lien de réinitialisation vient de vous être envoyé. Pensez à vérifier vos courriers indésirables.');
       }else{
-        const {error}=await supabase.auth.updateUser({password});if(error)throw error;setSuccess('Votre mot de passe a été mis à jour. Vous pouvez maintenant accéder à votre espace.');
+        const token=new URLSearchParams(location.search).get('token');if(!token)throw new Error('Le lien de réinitialisation est absent ou invalide. Demandez un nouveau lien.');const {error}=await authClient.resetPassword({newPassword:password,token});if(error)throw new Error(error.message);setSuccess('Votre mot de passe a été mis à jour. Vous pouvez maintenant accéder à votre espace.');
       }
     }catch(err){const message=err instanceof Error?err.message:'';const normalized=message.toLowerCase();setError(normalized.includes('invalid login credentials')||normalized.includes('user not found')||normalized.includes('invalid credentials')?'Adresse e-mail ou mot de passe incorrect. Si vous n’avez pas encore de compte, créez-en un.':normalized.includes('user already registered')?'Cette adresse e-mail possède déjà un compte. Connectez-vous.':message||'Une erreur est survenue. Réessayez dans un instant.');}
     finally{setBusy(false);}
@@ -49,7 +46,7 @@ export function AuthForm({mode}:{mode:AuthMode}){
         {(mode==='signup'||mode==='reset')&&<label className="df-auth-label">Confirmer le mot de passe<div className="df-auth-input"><KeyRound size={16}/><input type={showPassword?'text':'password'} autoComplete="new-password" value={confirm} onChange={e=>setConfirm(e.target.value)} placeholder="Répétez votre mot de passe" minLength={8} required/></div></label>}
         {mode==='login'&&<div className="df-auth-forgot"><Link href="/forgot-password">Mot de passe oublié ?</Link></div>}
         {error&&<div role="alert" className="df-auth-alert">{error}</div>}
-        <button disabled={busy||!authConfigured} className="df-btn df-primary df-auth-submit" type="submit">{busy?'Veuillez patienter…':text.button}<ArrowRight size={15}/></button>
+        <button disabled={busy} className="df-btn df-primary df-auth-submit" type="submit">{busy?'Veuillez patienter…':text.button}<ArrowRight size={15}/></button>
         {mode==='signup'&&<p className="df-auth-terms">En créant un compte, vous acceptez de recevoir les e-mails nécessaires à la confirmation et à la sécurité de votre espace.</p>}
       </form>}
       {mode==='login'&&<p className="df-auth-switch">Vous n’avez pas encore de compte ? <Link href="/signup">Créer un compte</Link></p>}

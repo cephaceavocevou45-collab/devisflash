@@ -1,16 +1,15 @@
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { AdminDashboard } from '@/components/AdminDashboard';
-import { isVerifiedAdmin } from '@/lib/admin';
-import { getSupabaseServer } from '@/lib/supabase/server';
+import { isAdminEmail } from '@/lib/auth-session';
+import { getAuthSession } from '@/lib/auth-session';
 
 export const metadata:Metadata={title:'Administration — DEVISFLASH',robots:{index:false,follow:false}};
 export const dynamic='force-dynamic';
 export default async function AdminPage(){
-  const supabase=await getSupabaseServer();
-  if(!supabase)redirect('/login?setup=required');
-  const {data:{user}}=await supabase.auth.getUser();
+  const session=await getAuthSession();
+  const user=session?.user;
   if(!user)redirect('/login?next=/admin');
-  if(!isVerifiedAdmin(user))redirect('/dashboard');
+  if(!user.emailVerified || !isAdminEmail(user.email))redirect('/dashboard');
   return <AdminDashboard/>;
 }
