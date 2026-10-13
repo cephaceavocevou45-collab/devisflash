@@ -4,9 +4,11 @@ import { getAuthSession } from '@/lib/auth-session';
 import { rateLimitResponse } from '@/lib/rate-limit';
 import { putLogo } from '@/lib/storage/r2';
 import { sameOriginError } from '@/lib/security/origin';
+import { readBodyAtMost } from '@/lib/security/body-limit';
 
 export const runtime = 'nodejs';
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+const MAX_MULTIPART_BYTES = MAX_LOGO_BYTES + 64 * 1024;
 
 function validImage(bytes: Uint8Array, type: string) {
   if (type === 'image/png') return bytes.length >= 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte);
@@ -22,7 +24,12 @@ export async function POST(request: Request) {
   if (!session?.user) return NextResponse.json({ error: 'Connectez-vous pour envoyer un logo.' }, { status: 401 });
   const limited = await rateLimitResponse(request, 'logo-upload', 10);
   if (limited) return limited;
-  const form = await request.formData().catch(() => null);
+  const contentType = request.headers.get('content-type') || '';
+  if (!/^multipart\/form-data\s*;/i.test(contentType)) return NextResponse.json({ error: 'Format multipart invalide.' }, { status: 415 });
+  const bounded = await readBodyAtMost(request, MAX_MULTIPART_BYTES);
+  if (!bounded.ok) return NextResponse.json({ error: bounded.error }, { status: bounded.status });
+  const formBody = Uint8Array.from(bounded.body).buffer;
+  const form = await new Response(formBody, { headers: { 'content-type': contentType } }).formData().catch(() => null);
   const file = form?.get('file');
   if (!(file instanceof File)) return NextResponse.json({ error: 'Fichier invalide.' }, { status: 400 });
   if (file.size < 1 || file.size > MAX_LOGO_BYTES) return NextResponse.json({ error: 'Le logo doit peser moins de 2 Mo.' }, { status: 413 });
