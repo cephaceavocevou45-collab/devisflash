@@ -157,3 +157,20 @@ export const apiRateLimits = pgTable('api_rate_limits', {
   check('api_rate_limit_hash_check', sql`${table.keyHash} ~ '^[a-f0-9]{64}$'`),
   check('api_rate_limit_count_check', sql`${table.requestCount} > 0`),
 ]);
+
+// Append-only record of privileged administrative actions. Database trigger
+// protection is installed by the matching migration.
+export const adminAuditLog = pgTable('admin_audit_log', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  adminId: text('admin_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  action: text('action').notNull(),
+  target: text('target').notNull(),
+  reason: text('reason').notNull(),
+  ipAddress: text('ip_address'),
+  userAgent: text('user_agent'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  check('admin_audit_log_reason_check', sql`length(btrim(${table.reason})) > 0`),
+  index('admin_audit_log_created_at_idx').on(table.createdAt),
+  index('admin_audit_log_admin_created_idx').on(table.adminId, table.createdAt),
+]);
