@@ -118,3 +118,35 @@ test('PostgreSQL session revocation removes every active session in the same sus
   assert.ok(account.rows[0].suspended_at);
   assert.equal(account.rows[0].sessions, 0);
 });
+
+test('public lookup returns no document data for a suspended owner, matching an unknown document', { skip: !enabled }, async () => {
+  const suspendedId = '10000000-0000-4000-8000-000000000002';
+  await client.query('UPDATE documents SET is_public=true WHERE id=$1', [suspendedId]);
+  const lookup = (id) => client.query(
+    'SELECT d.id,d.payload FROM documents d JOIN "user" u ON u.id=d.owner_id WHERE d.id=$1 AND d.is_public=true AND u.suspended_at IS NULL',
+    [id],
+  );
+  const suspended = await lookup(suspendedId);
+  const missing = await lookup('10000000-0000-4000-8000-000000000099');
+  assert.equal(suspended.rowCount, 0);
+  assert.deepEqual(suspended.rows, missing.rows);
+});
+
+test('reactivation permits a fresh authenticated session and public document access', { skip: !enabled }, async () => {
+  await client.query('UPDATE "user" SET suspended_at=NULL,suspension_reason=NULL WHERE id=$1', ['owner-b']);
+  await client.query(
+    "INSERT INTO session (id, expires_at, token, user_id) VALUES ('session-owner-b-reactivated', now() + interval '1 day', 'session-token-b-reactivated', 'owner-b')",
+  );
+  const account = await client.query(
+    'SELECT suspended_at,email_verified,(SELECT count(*)::int FROM session WHERE user_id=$1) AS sessions FROM "user" WHERE id=$1',
+    ['owner-b'],
+  );
+  assert.equal(account.rows[0].suspended_at, null);
+  assert.equal(account.rows[0].email_verified, true);
+  assert.equal(account.rows[0].sessions, 1);
+  const publicDocument = await client.query(
+    'SELECT d.id FROM documents d JOIN "user" u ON u.id=d.owner_id WHERE d.id=$1 AND d.is_public=true AND u.suspended_at IS NULL',
+    ['10000000-0000-4000-8000-000000000002'],
+  );
+  assert.equal(publicDocument.rowCount, 1);
+});
