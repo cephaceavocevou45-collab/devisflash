@@ -610,7 +610,7 @@
                                             "checkConstraints":  {
                                                                      "documents_status_check":  {
                                                                                                     "name":  "documents_status_check",
-                                                                                                    "value":  "\"documents\".\"status\" in (\u0027Brouillon\u0027, \u0027En attente\u0027, \u0027ApprouvÃ©\u0027, \u0027PayÃ©\u0027)"
+                                                                                                    "value":  "\"documents\".\"status\" in (\u0027Brouillon\u0027, \u0027En attente\u0027, \u0027Approuvé\u0027, \u0027Payé\u0027)"
                                                                                                 }
                                                                  },
                                             "isRLSEnabled":  false
