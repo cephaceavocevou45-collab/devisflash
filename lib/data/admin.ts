@@ -17,8 +17,7 @@ export type AdminPaymentQuery = {
   query?: string;
 };
 
-export async function getAdminPayments(input: AdminPaymentQuery) {
-  await requireAdmin();
+function adminPaymentFilter(input: AdminPaymentQuery) {
   const conditions = [];
   if (input.status !== 'all') conditions.push(eq(documentPayments.status, input.status));
   if (input.from) conditions.push(gte(documentPayments.createdAt, input.from));
@@ -26,13 +25,14 @@ export async function getAdminPayments(input: AdminPaymentQuery) {
   if (input.query) {
     const escaped = input.query.replace(/[\\%_]/g, '\\$&');
     const pattern = `%${escaped}%`;
-    conditions.push(or(
-      ilike(documentPayments.providerTransactionId, pattern),
-      ilike(documentPayments.partnerId, pattern),
-      sql`${documentPayments.documentId}::text ilike ${pattern}`,
-    )!);
+    conditions.push(or(ilike(documentPayments.providerTransactionId, pattern), ilike(documentPayments.partnerId, pattern), sql`${documentPayments.documentId}::text ilike ${pattern}`)!);
   }
-  const filter = conditions.length ? and(...conditions) : undefined;
+  return conditions.length ? and(...conditions) : undefined;
+}
+
+export async function getAdminPayments(input: AdminPaymentQuery) {
+  await requireAdmin();
+  const filter = adminPaymentFilter(input);
   const offset = (input.page - 1) * input.pageSize;
   const [rows, totalRows] = await Promise.all([
     db.select({
@@ -55,6 +55,30 @@ export async function getAdminPayments(input: AdminPaymentQuery) {
   ]);
   const total = totalRows[0]?.value ?? 0;
   return { items: rows, page: input.page, pageSize: input.pageSize, total, totalPages: Math.ceil(total / input.pageSize) };
+}
+
+export async function getAdminPaymentsForExport(input: AdminPaymentQuery & { ipAddress?: string | null; userAgent?: string | null }) {
+  const admin = await requireAdmin();
+  const filter = adminPaymentFilter(input);
+  return db.transaction(async (tx) => {
+    const rows = await tx.select({
+      transactionId: documentPayments.providerTransactionId,
+      partnerId: documentPayments.partnerId,
+      documentId: documentPayments.documentId,
+      ownerEmail: user.email,
+      status: documentPayments.status,
+      kind: documentPayments.kind,
+      amount: documentPayments.amount,
+      currency: documentPayments.currency,
+      createdAt: documentPayments.createdAt,
+      performedAt: documentPayments.performedAt,
+    }).from(documentPayments)
+      .leftJoin(user, eq(documentPayments.ownerId, user.id))
+      .where(filter).orderBy(desc(documentPayments.createdAt)).limit(5000);
+    const filterSummary = `statut ${input.status}; lignes exportées ${rows.length}`;
+    await writeAdminAudit(tx, { adminId: admin.id, action: 'payments_csv_export', target: 'payments', reason: filterSummary, ipAddress: input.ipAddress, userAgent: input.userAgent });
+    return rows;
+  });
 }
 
 export type AdminWebhookQuery = {

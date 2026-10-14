@@ -36,6 +36,7 @@ export function AdminPaymentsPanel() {
   const [manualTransactionId, setManualTransactionId] = useState('');
   const [manualReason, setManualReason] = useState('');
   const [manualSaving, setManualSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     setPage(1);
@@ -82,12 +83,31 @@ export function AdminPaymentsPanel() {
     finally { setManualSaving(false); }
   }
 
+  async function exportCsv() {
+    setExporting(true); setError('');
+    const params = new URLSearchParams({ status });
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    if (query.trim()) params.set('q', query.trim());
+    try {
+      const response = await fetch(`/api/admin/payments/export?${params}`, { method: 'POST' });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || 'Export impossible.');
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a'); link.href = url; link.download = 'devisflash-paiements.csv'; link.click(); URL.revokeObjectURL(url);
+    } catch (caught) { setError(caught instanceof Error ? caught.message : 'Export impossible.'); }
+    finally { setExporting(false); }
+  }
+
   return <section className="df-admin-panel df-admin-payments">
     <div className="df-admin-panel-head df-admin-payments-head">
       <div><h2>Paiements</h2><p>Transactions et documents liés · dates en heure de Porto-Novo</p></div>
       <span className="df-admin-count">{loading ? '…' : data?.total ?? 0}</span>
     </div>
     <div className="df-admin-payment-filters">
+      <button className="df-btn df-outline" type="button" disabled={exporting} onClick={exportCsv}>{exporting ? 'Export...' : 'Exporter CSV (max. 5 000)'}</button>
       <label>Recherche transaction ou document<div className="df-admin-search"><Search size={15}/><input aria-label="Rechercher une transaction ou un document" value={query} onChange={event => setQuery(event.target.value)} placeholder="ID de transaction ou document"/></div></label>
       <label>Statut<select aria-label="Filtrer les paiements par statut" value={status} onChange={event => setStatus(event.target.value as 'all' | PaymentStatus)}><option value="all">Tous les statuts</option><option value="pending">En attente</option><option value="success">Réussi</option><option value="failed">Échoué</option></select></label>
       <label>Du<input aria-label="Date de début des paiements" type="date" value={from} onChange={event => setFrom(event.target.value)}/></label>
