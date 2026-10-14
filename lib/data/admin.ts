@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, count, desc, eq, gte, ilike, lt, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { documents, documentPayments, user } from '@/lib/db/schema';
+import { documents, documentPayments, paymentWebhookEvents, user } from '@/lib/db/schema';
 import { requireAdmin } from '@/lib/admin-access';
 
 export type AdminPaymentStatus = 'pending' | 'success' | 'failed';
@@ -49,6 +49,42 @@ export async function getAdminPayments(input: AdminPaymentQuery) {
       .leftJoin(user, eq(documentPayments.ownerId, user.id))
       .where(filter).orderBy(desc(documentPayments.createdAt)).limit(input.pageSize).offset(offset),
     db.select({ value: count() }).from(documentPayments).where(filter),
+  ]);
+  const total = totalRows[0]?.value ?? 0;
+  return { items: rows, page: input.page, pageSize: input.pageSize, total, totalPages: Math.ceil(total / input.pageSize) };
+}
+
+export type AdminWebhookQuery = {
+  page: number;
+  pageSize: number;
+  status: string | 'all';
+  from?: Date;
+  toExclusive?: Date;
+  query?: string;
+};
+
+export async function getAdminWebhookEvents(input: AdminWebhookQuery) {
+  await requireAdmin();
+  const conditions = [];
+  if (input.status !== 'all') conditions.push(eq(paymentWebhookEvents.processingStatus, input.status));
+  if (input.from) conditions.push(gte(paymentWebhookEvents.receivedAt, input.from));
+  if (input.toExclusive) conditions.push(lt(paymentWebhookEvents.receivedAt, input.toExclusive));
+  if (input.query) {
+    const escaped = input.query.replace(/[\\%_]/g, '\\$&');
+    conditions.push(ilike(paymentWebhookEvents.transactionId, `%${escaped}%`));
+  }
+  const filter = conditions.length ? and(...conditions) : undefined;
+  const offset = (input.page - 1) * input.pageSize;
+  const [rows, totalRows] = await Promise.all([
+    db.select({
+      id: paymentWebhookEvents.id,
+      transactionId: paymentWebhookEvents.transactionId,
+      status: paymentWebhookEvents.processingStatus,
+      reason: paymentWebhookEvents.failureReason,
+      receivedAt: paymentWebhookEvents.receivedAt,
+    }).from(paymentWebhookEvents).where(filter)
+      .orderBy(desc(paymentWebhookEvents.receivedAt)).limit(input.pageSize).offset(offset),
+    db.select({ value: count() }).from(paymentWebhookEvents).where(filter),
   ]);
   const total = totalRows[0]?.value ?? 0;
   return { items: rows, page: input.page, pageSize: input.pageSize, total, totalPages: Math.ceil(total / input.pageSize) };

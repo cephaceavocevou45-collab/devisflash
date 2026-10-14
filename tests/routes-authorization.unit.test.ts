@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getOwnedPaymentReceipt: vi.fn(),
   getAdminOverviewData: vi.fn(),
   getAdminPayments: vi.fn(),
+  getAdminWebhookEvents: vi.fn(),
   isTermsAccepted: vi.fn(),
   latestPendingIntent: vi.fn(),
   createPaymentIntent: vi.fn(),
@@ -41,7 +42,7 @@ vi.mock('@/lib/data/payments', () => ({
   findPaymentIntent: mocks.findPaymentIntent,
   settlePayment: mocks.settlePayment,
 }));
-vi.mock('@/lib/data/admin', () => ({ getAdminPayments: mocks.getAdminPayments }));
+vi.mock('@/lib/data/admin', () => ({ getAdminPayments: mocks.getAdminPayments, getAdminWebhookEvents: mocks.getAdminWebhookEvents }));
 vi.mock('@/lib/rate-limit', () => ({ rateLimitResponse: mocks.rateLimitResponse }));
 vi.mock('@/lib/payments', () => ({
   configuredDocumentPrice: mocks.configuredDocumentPrice,
@@ -53,6 +54,7 @@ import { GET as getDocument } from '@/app/api/documents/[id]/route';
 import { POST as saveDocument, DELETE as removeDocument } from '@/app/api/documents/route';
 import { GET as getAdminOverview } from '@/app/api/admin/overview/route';
 import { GET as getAdminPayments } from '@/app/api/admin/payments/route';
+import { GET as getAdminWebhooks } from '@/app/api/admin/webhooks/route';
 import { GET as getEntitlement } from '@/app/api/documents/[id]/entitlement/route';
 import { POST as startUnlock, PUT as confirmUnlock } from '@/app/api/payments/unlock/route';
 
@@ -75,6 +77,7 @@ beforeEach(() => {
   mocks.getOwnedPaymentReceipt.mockResolvedValue('DF-RECEIPT');
   mocks.getAdminOverviewData.mockResolvedValue({ stats: { users: 1, documents: 0, pending: 0, paid: 0 }, recentUsers: [], recentDocuments: [] });
   mocks.getAdminPayments.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 });
+  mocks.getAdminWebhookEvents.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 });
   mocks.isTermsAccepted.mockResolvedValue(true);
   mocks.rateLimitResponse.mockResolvedValue(null);
   mocks.configuredDocumentPrice.mockReturnValue(200);
@@ -176,6 +179,36 @@ describe('API tenant authorization', () => {
     expect(oversized.status).toBe(400);
     expect(mocks.getAdminPayments).not.toHaveBeenCalled();
   });
+  it('la route journal des webhooks requiert un admin et transmet filtres et dates au serveur', async () => {
+    const denied = await getAdminWebhooks(new Request('http://local/api/admin/webhooks'));
+    expect(denied.status).toBe(401);
+    mocks.getAuthSession.mockResolvedValue({ user: { ...ownerA, email: 'admin@example.test' } });
+    mocks.getAdminWebhookEvents.mockResolvedValueOnce({ items: [{ id: 'evt-1', transactionId: 'tx-123', status: 'rejected', reason: 'invalid_signature', receivedAt: '2026-10-14T10:00:00.000Z' }], page: 3, pageSize: 10, total: 22, totalPages: 3 });
+    const response = await getAdminWebhooks(new Request('http://local/api/admin/webhooks?page=3&pageSize=10&status=rejected&from=2026-10-01&to=2026-10-14&q=tx-123'));
+    expect(response.status).toBe(200);
+    expect(mocks.getAdminWebhookEvents).toHaveBeenCalledWith({
+      page: 3,
+      pageSize: 10,
+      status: 'rejected',
+      from: new Date('2026-09-30T23:00:00.000Z'),
+      toExclusive: new Date('2026-10-14T23:00:00.000Z'),
+      query: 'tx-123',
+    });
+    const body = await response.json();
+    expect(Object.keys(body.items[0]).sort()).toEqual(['id', 'reason', 'receivedAt', 'status', 'transactionId'].sort());
+    expect(body.items[0]).not.toHaveProperty('signature');
+    expect(body.items[0]).not.toHaveProperty('payload');
+  });
+
+  it('la route journal webhook rejette les statuts et dates invalides', async () => {
+    mocks.getAuthSession.mockResolvedValue({ user: { ...ownerA, email: 'admin@example.test' } });
+    const invalidStatus = await getAdminWebhooks(new Request('http://local/api/admin/webhooks?status=signature'));
+    const invalidRange = await getAdminWebhooks(new Request('http://local/api/admin/webhooks?from=2026-10-15&to=2026-10-14'));
+    expect(invalidStatus.status).toBe(400);
+    expect(invalidRange.status).toBe(400);
+    expect(mocks.getAdminWebhookEvents).not.toHaveBeenCalled();
+  });
+
   it('l’entitlement expose les détails du propriétaire courant via la DAL', async () => {
     mocks.hasDocumentEntitlement.mockResolvedValue({ paymentId: 'payment-A' });
     const response = await getEntitlement(new Request(`http://local/api/documents/${documentA}/entitlement`), { params: Promise.resolve({ id: documentA }) });
