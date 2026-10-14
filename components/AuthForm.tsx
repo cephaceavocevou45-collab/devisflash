@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole, Mail, ShieldCheck, Sparkles, UserRound, Zap } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
+import { authErrorMessage } from '@/lib/auth-error-message';
 
 type AuthMode='login'|'signup'|'forgot'|'reset';
 const copy={
@@ -23,16 +24,16 @@ export function AuthForm({mode}:{mode:AuthMode}){
     try{
       if(mode==='signup'){
         const {error}=await authClient.signUp.email({email,password,name:name.trim(),callbackURL:'/dashboard'});
-        if(error)throw new Error(error.message);
+        if(error)throw error;
         setSuccess('Votre compte est créé. Consultez votre boîte e-mail pour confirmer votre adresse et activer votre espace.');
       }else if(mode==='login'){
-        const {error}=await authClient.signIn.email({email,password,callbackURL:'/dashboard'});if(error)throw new Error(error.message);const requested=new URLSearchParams(location.search).get('next');let destination='/dashboard';if(requested?.startsWith('/')){const target=new URL(requested,location.origin);if(target.origin===location.origin)destination=`${target.pathname}${target.search}${target.hash}`;}router.replace(destination);router.refresh();return;
+        const {error}=await authClient.signIn.email({email,password,callbackURL:'/dashboard'});if(error)throw error;const requested=new URLSearchParams(location.search).get('next');let destination='/dashboard';if(requested?.startsWith('/')){const target=new URL(requested,location.origin);if(target.origin===location.origin)destination=`${target.pathname}${target.search}${target.hash}`;}router.replace(destination);router.refresh();return;
       }else if(mode==='forgot'){
-        const {error}=await authClient.requestPasswordReset({email,redirectTo:`${location.origin}/reset-password`});if(error)throw new Error(error.message);setSuccess('Si un compte correspond à cette adresse, un lien de réinitialisation vient de vous être envoyé. Pensez à vérifier vos courriers indésirables.');
+        const {error}=await authClient.requestPasswordReset({email,redirectTo:`${location.origin}/reset-password`});if(error)throw error;setSuccess('Si un compte correspond à cette adresse, un lien de réinitialisation vient de vous être envoyé. Pensez à vérifier vos courriers indésirables.');
       }else{
-        const token=new URLSearchParams(location.search).get('token');if(!token)throw new Error('Le lien de réinitialisation est absent ou invalide. Demandez un nouveau lien.');const {error}=await authClient.resetPassword({newPassword:password,token});if(error)throw new Error(error.message);setSuccess('Votre mot de passe a été mis à jour. Vous pouvez maintenant accéder à votre espace.');
+        const token=new URLSearchParams(location.search).get('token');if(!token)throw new Error('Le lien de réinitialisation est absent ou invalide. Demandez un nouveau lien.');const {error}=await authClient.resetPassword({newPassword:password,token});if(error)throw error;setSuccess('Votre mot de passe a été mis à jour. Vous pouvez maintenant accéder à votre espace.');
       }
-    }catch(err){const message=err instanceof Error?err.message:'';const normalized=message.toLowerCase();setError(normalized.includes('invalid login credentials')||normalized.includes('user not found')||normalized.includes('invalid credentials')?'Adresse e-mail ou mot de passe incorrect. Si vous n’avez pas encore de compte, créez-en un.':normalized.includes('user already registered')?'Cette adresse e-mail possède déjà un compte. Connectez-vous.':message||'Une erreur est survenue. Réessayez dans un instant.');}
+    }catch(err){setError(authErrorMessage(err));}
     finally{setBusy(false);}
   }
   return <main className="df-auth-page"><div className="df-auth-card">

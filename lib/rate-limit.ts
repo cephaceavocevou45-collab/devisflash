@@ -4,6 +4,43 @@ import { NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 
+type RateLimitFailure = 'secret_missing' | 'database_url_missing' | 'table_missing' | 'database_unreachable' | 'database_error';
+
+function failureKind(error?: unknown): RateLimitFailure {
+  if (!process.env.RATE_LIMIT_SECRET) return 'secret_missing';
+  if (!process.env.DATABASE_URL) return 'database_url_missing';
+  const code = typeof error === 'object' && error !== null && 'code' in error
+    ? String((error as { code?: unknown }).code)
+    : '';
+  if (code === '42P01') return 'table_missing';
+  if (/^(08\w{3}|ECONNREFUSED|ECONNRESET|ENOTFOUND|EHOSTUNREACH|ETIMEDOUT|EPIPE)$/.test(code)) return 'database_unreachable';
+  return 'database_error';
+}
+
+function logRateLimitFailure(kind: RateLimitFailure): void {
+  const messages: Record<RateLimitFailure, string> = {
+    secret_missing: 'Rate limiter unavailable: required secret is missing.',
+    database_url_missing: 'Rate limiter unavailable: database configuration is missing.',
+    table_missing: 'Rate limiter unavailable: database table api_rate_limits is missing.',
+    database_unreachable: 'Rate limiter unavailable: database connection failed.',
+    database_error: 'Rate limiter unavailable: database operation failed.',
+  };
+  console.error(messages[kind]);
+  if (process.env.NODE_ENV !== 'development') return;
+  const help: Partial<Record<RateLimitFailure, string>> = {
+    secret_missing: 'RATE_LIMIT_SECRET manquant',
+    database_url_missing: 'DATABASE_URL manquant',
+    table_missing: 'Table api_rate_limits absente : exécute npm run db:migrate',
+    database_unreachable: 'Base de données injoignable : vérifie DATABASE_URL et que PostgreSQL est accessible.',
+    database_error: 'Erreur du limiteur de débit : vérifie la connexion à la base puis exécute npm run db:migrate si la table manque.',
+  };
+  console.info(`[DEV] ${help[kind]}`);
+}
+
+function unavailable(): NextResponse {
+  return NextResponse.json({ error: 'La protection anti-abus est momentanément indisponible.' }, { status: 503 });
+}
+
 /** A database-backed fixed-window limiter that also works across server instances. */
 export async function rateLimitResponse(
   request: Request,
@@ -13,7 +50,8 @@ export async function rateLimitResponse(
 ): Promise<NextResponse | null> {
   const hmacSecret = process.env.RATE_LIMIT_SECRET;
   if (!process.env.DATABASE_URL || !hmacSecret) {
-    return NextResponse.json({ error: 'La protection anti-abus est momentanément indisponible.' }, { status: 503 });
+    logRateLimitFailure(failureKind());
+    return unavailable();
   }
 
   // Use hosting-provided address headers and never persist the raw address.
@@ -39,10 +77,14 @@ export async function rateLimitResponse(
       RETURNING request_count, window_started_at
     `);
     current = result.rows[0] as { request_count: number; window_started_at: Date } | undefined;
-  } catch {
-    return NextResponse.json({ error: 'La protection anti-abus est momentanément indisponible.' }, { status: 503 });
+  } catch (error) {
+    logRateLimitFailure(failureKind(error));
+    return unavailable();
   }
-  if (!current) return NextResponse.json({ error: 'La protection anti-abus est momentanément indisponible.' }, { status: 503 });
+  if (!current) {
+    logRateLimitFailure(failureKind());
+    return unavailable();
+  }
   if (Number(current.request_count) > maxRequests) {
     const elapsed = Math.floor((Date.now() - new Date(current.window_started_at).getTime()) / 1000);
     const retryAfter = Math.max(1, windowSeconds - elapsed);
