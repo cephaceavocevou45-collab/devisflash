@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, count, desc, eq, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { documents, documentEntitlements, documentPayments, legalAcceptances, merchantPaymentAccounts, session, user } from '@/lib/db/schema';
 import type { InvoiceDocument } from '@/lib/types';
@@ -151,7 +151,10 @@ export async function recordTermsAcceptance(userId: string, version: string) {
 }
 
 export async function getPublicDocument(id: string) {
-  const [row] = await db.select().from(documents).where(and(eq(documents.id, id), eq(documents.isPublic, true))).limit(1);
+  const [row] = await db.select({ id: documents.id, ownerId: documents.ownerId, payload: documents.payload,
+    status: documents.status, isPublic: documents.isPublic, createdAt: documents.createdAt, updatedAt: documents.updatedAt })
+    .from(documents).innerJoin(user, eq(documents.ownerId, user.id))
+    .where(and(eq(documents.id, id), eq(documents.isPublic, true), isNull(user.suspendedAt))).limit(1);
   return row ?? null;
 }
 

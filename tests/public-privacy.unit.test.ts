@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/rate-limit', () => ({ rateLimitResponse: mocks.rateLimitResponse }));
 vi.mock('@/lib/security/origin', () => ({ sameOriginError: vi.fn(() => null) }));
+vi.mock('@/components/PublicDocument', () => ({ PublicDocument: () => null }));
 vi.mock('@/lib/data/access', () => ({
   getPublicDocument: mocks.getPublicDocument,
   getSuccessfulCustomerReceipts: mocks.getSuccessfulCustomerReceipts,
@@ -15,6 +16,8 @@ vi.mock('@/lib/data/access', () => ({
 }));
 
 import { GET } from '@/app/api/public/[id]/route';
+import { generateMetadata } from '@/app/devis/[id]/page';
+import PublicDocumentImage from '@/app/devis/[id]/opengraph-image';
 
 const documentId = '4c9d7a0e-8239-41bc-b8a5-8c21aac20a34';
 
@@ -60,5 +63,27 @@ describe('public document privacy', () => {
     expect(JSON.stringify(body)).not.toContain('+229 98 76 54 32');
     expect(JSON.stringify(body)).not.toContain('Commentaire interne confidentiel');
     expect(body.document.paymentTerms).toBe('Paiement sous 30 jours');
+  });
+
+  it.each(['suspended owner', 'missing document'])('returns the same unavailable response for a %s', async () => {
+    mocks.getPublicDocument.mockResolvedValue(null);
+    const response = await GET(new Request(`https://devisflash.example/api/public/${documentId}`), { params: Promise.resolve({ id: documentId }) });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: 'Document indisponible' });
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('hides suspended and missing documents from Open Graph metadata and image', async () => {
+    mocks.getPublicDocument.mockResolvedValue(null);
+    const metadata = await generateMetadata({ params: Promise.resolve({ id: documentId }) });
+    expect(metadata.title).toBe('Document indisponible');
+    expect(metadata.description).toBe('');
+    expect(metadata.openGraph).toMatchObject({ title: 'Document indisponible', description: '' });
+
+    const image = await PublicDocumentImage({ params: Promise.resolve({ id: documentId }) });
+    expect(image).toBeInstanceOf(Response);
+    expect(image.status).toBe(404);
+    expect(await image.text()).toBe('Document indisponible');
+    expect(image.headers.get('cache-control')).toBe('no-store');
   });
 });

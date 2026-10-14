@@ -10,9 +10,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const limited = await rateLimitResponse(request, 'public-document-read', 60);
   if (limited) return limited;
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: 'Document public introuvable.' }, { status: 404 });
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: 'Document indisponible' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   const row = await getPublicDocument(id);
-  if (!row) return NextResponse.json({ error: 'Document public introuvable.' }, { status: 404 });
+  if (!row) return NextResponse.json({ error: 'Document indisponible' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   const receipts = await getSuccessfulCustomerReceipts(id);
   const payload = row.payload as InvoiceDocument;
   const publicPayload: InvoiceDocument = {
