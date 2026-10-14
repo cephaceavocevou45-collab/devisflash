@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getOwnedEntitlementDetails: vi.fn(),
   getOwnedPaymentReceipt: vi.fn(),
   getAdminOverviewData: vi.fn(),
+  getAdminPayments: vi.fn(),
   isTermsAccepted: vi.fn(),
   latestPendingIntent: vi.fn(),
   createPaymentIntent: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock('@/lib/data/payments', () => ({
   findPaymentIntent: mocks.findPaymentIntent,
   settlePayment: mocks.settlePayment,
 }));
+vi.mock('@/lib/data/admin', () => ({ getAdminPayments: mocks.getAdminPayments }));
 vi.mock('@/lib/rate-limit', () => ({ rateLimitResponse: mocks.rateLimitResponse }));
 vi.mock('@/lib/payments', () => ({
   configuredDocumentPrice: mocks.configuredDocumentPrice,
@@ -50,6 +52,7 @@ vi.mock('@/lib/payments', () => ({
 import { GET as getDocument } from '@/app/api/documents/[id]/route';
 import { POST as saveDocument, DELETE as removeDocument } from '@/app/api/documents/route';
 import { GET as getAdminOverview } from '@/app/api/admin/overview/route';
+import { GET as getAdminPayments } from '@/app/api/admin/payments/route';
 import { GET as getEntitlement } from '@/app/api/documents/[id]/entitlement/route';
 import { POST as startUnlock, PUT as confirmUnlock } from '@/app/api/payments/unlock/route';
 
@@ -71,6 +74,7 @@ beforeEach(() => {
   mocks.getOwnedEntitlementDetails.mockResolvedValue({ status: 'Payé', receiptNumber: 'DF-RECEIPT' });
   mocks.getOwnedPaymentReceipt.mockResolvedValue('DF-RECEIPT');
   mocks.getAdminOverviewData.mockResolvedValue({ stats: { users: 1, documents: 0, pending: 0, paid: 0 }, recentUsers: [], recentDocuments: [] });
+  mocks.getAdminPayments.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 });
   mocks.isTermsAccepted.mockResolvedValue(true);
   mocks.rateLimitResponse.mockResolvedValue(null);
   mocks.configuredDocumentPrice.mockReturnValue(200);
@@ -137,6 +141,40 @@ describe('API tenant authorization', () => {
     expect(result.status).toBe(429);
     expect(mocks.rateLimitResponse).toHaveBeenCalledWith(expect.any(Request), 'admin-api', 60, 60);
     expect(mocks.getAuthSession).not.toHaveBeenCalled();
+  });
+
+  it('la route paiements admin refuse un compte non-admin et applique sa limite', async () => {
+    const denied = await getAdminPayments(new Request('http://local/api/admin/payments'));
+    expect(denied.status).toBe(401);
+    expect(await denied.json()).toEqual({ error: 'Accès réservé à l’administration.' });
+    mocks.getAuthSession.mockResolvedValue({ user: { ...ownerA, email: 'admin@example.test' } });
+    mocks.rateLimitResponse.mockResolvedValueOnce(new Response('rate limited', { status: 429 }));
+    const limited = await getAdminPayments(new Request('http://local/api/admin/payments'));
+    expect(limited.status).toBe(429);
+    expect(mocks.rateLimitResponse).toHaveBeenLastCalledWith(expect.any(Request), 'admin-api', 60, 60);
+  });
+
+  it('les filtres et la pagination des paiements sont transmis au serveur', async () => {
+    mocks.getAuthSession.mockResolvedValue({ user: { ...ownerA, email: 'admin@example.test' } });
+    const response = await getAdminPayments(new Request('http://local/api/admin/payments?page=2&pageSize=10&status=failed&from=2026-10-01&to=2026-10-14&q=tx-123'));
+    expect(response.status).toBe(200);
+    expect(mocks.getAdminPayments).toHaveBeenCalledWith({
+      page: 2,
+      pageSize: 10,
+      status: 'failed',
+      from: new Date('2026-09-30T23:00:00.000Z'),
+      toExclusive: new Date('2026-10-14T23:00:00.000Z'),
+      query: 'tx-123',
+    });
+  });
+
+  it('la route paiements rejette une date invalide et une taille excessive', async () => {
+    mocks.getAuthSession.mockResolvedValue({ user: { ...ownerA, email: 'admin@example.test' } });
+    const invalidDate = await getAdminPayments(new Request('http://local/api/admin/payments?from=2026-02-30'));
+    const oversized = await getAdminPayments(new Request('http://local/api/admin/payments?pageSize=500'));
+    expect(invalidDate.status).toBe(400);
+    expect(oversized.status).toBe(400);
+    expect(mocks.getAdminPayments).not.toHaveBeenCalled();
   });
   it('l’entitlement expose les détails du propriétaire courant via la DAL', async () => {
     mocks.hasDocumentEntitlement.mockResolvedValue({ paymentId: 'payment-A' });

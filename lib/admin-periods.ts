@@ -3,6 +3,26 @@ const PORTO_NOVO_UTC_OFFSET_MS = 60 * 60 * 1000;
 
 export type AdminPeriodStarts = { day: Date; week: Date; month: Date };
 
+export function isAdminDateFilter(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
+}
+
+export function portoNovoDateStart(value: string): Date {
+  if (!isAdminDateFilter(value)) throw new RangeError('Invalid Porto-Novo calendar date.');
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day) - PORTO_NOVO_UTC_OFFSET_MS);
+}
+
+export function nextPortoNovoDateStart(value: string): Date {
+  if (!isAdminDateFilter(value)) throw new RangeError('Invalid Porto-Novo calendar date.');
+  const [year, month, day] = value.split('-').map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  return portoNovoDateStart(`${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`);
+}
+
 /** Returns calendar-period starts in Africa/Porto-Novo, represented as UTC instants. */
 export function getAdminPeriodStarts(now: Date): AdminPeriodStarts {
   const parts = new Intl.DateTimeFormat('en-CA', {
