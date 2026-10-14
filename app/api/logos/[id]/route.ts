@@ -20,6 +20,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     if (!object.Body) return new Response(null, { status: 404 });
     const bytes = await object.Body.transformToByteArray();
     if (bytes.byteLength > 2 * 1024 * 1024) return new Response(null, { status: 413 });
-    return new NextResponse(Buffer.from(bytes), { headers: { 'Content-Type': object.ContentType || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': row.isPublic ? 'public, max-age=3600' : 'private, no-store' } });
+    return new NextResponse(Buffer.from(bytes), { headers: { 'Content-Type': object.ContentType || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' } });
   } catch { return new Response(null, { status: 404 }); }
 }

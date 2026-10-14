@@ -56,6 +56,7 @@ describe('public document privacy', () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
     expect(body.document.business.phone).toBe('');
     expect(body.document.client.phone).toBe('');
     expect(body.document.notes).toBe('');

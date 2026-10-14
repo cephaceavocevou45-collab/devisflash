@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     client: { ...payload.client, phone: '' },
     notes: '',
   };
-  return NextResponse.json({ document: { ...publicPayload, type: payload.type === 'Facture' ? 'Proforma' : payload.type, id: row.id, status: row.status, isPublic: true }, receipts }, { headers: { 'Cache-Control': 'public, max-age=30, stale-while-revalidate=60' } });
+  return NextResponse.json({ document: { ...publicPayload, type: payload.type === 'Facture' ? 'Proforma' : payload.type, id: row.id, status: row.status, isPublic: true }, receipts }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
