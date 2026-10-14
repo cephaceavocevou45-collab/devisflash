@@ -21,13 +21,9 @@ before(async () => {
   await client.connect();
   await client.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-  for (const filename of [
-    '0000_initial-schema.sql',
-    '0001_tenant-constraints.sql',
-    '0002_heavy_nightshade.sql',
-    '0003_admin_audit_log.sql',
-    '0004_account_suspension.sql',
-  ]) {
+  const journal = JSON.parse(await readFile(path.join(root, 'drizzle/meta/_journal.json'), 'utf8'));
+  for (const { tag } of journal.entries) {
+    const filename = `${tag}.sql`;
     const contents = await readFile(path.join(root, 'drizzle', filename), 'utf8');
     for (const statement of contents.split('--> statement-breakpoint').map((sql) => sql.trim()).filter(Boolean)) {
       await client.query(statement);
