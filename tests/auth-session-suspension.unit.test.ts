@@ -20,7 +20,17 @@ describe('central active account session gate', () => {
     mocks.getSession.mockResolvedValue({ user: { id: 'user-1', email: 'user@example.test' } });
   });
 
-  it.each(['dashboard', 'settings', 'documents', 'payments', 'logo-upload', 'legal-acceptance', 'admin'])('%s receives no session while the account is suspended', async () => {
+  it.each([
+    '/dashboard', '/settings/paiements', '/admin', '/api/account',
+    '/api/documents GET/POST/DELETE', '/api/documents/[id] GET',
+    '/api/documents/[id]/entitlement GET', '/api/storage/logo POST',
+    '/api/logos/[id] GET owned logo', '/api/payments/unlock POST/PUT',
+    '/api/legal/acceptance GET/POST', '/api/merchant-account GET/PUT',
+    '/api/admin/overview GET', '/api/admin/payments GET',
+    '/api/admin/payments/export POST', '/api/admin/payments/manual-unlock POST',
+    '/api/admin/users GET', '/api/admin/users/[id]/suspension POST',
+    '/api/admin/webhooks GET',
+  ])('%s receives no session while the account is suspended', async () => {
     mocks.account.suspendedAt = new Date();
     await expect(requireSession()).resolves.toBeNull();
     await expect(getAuthSession()).resolves.toBeNull();
