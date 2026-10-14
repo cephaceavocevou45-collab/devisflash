@@ -59,3 +59,32 @@ test('contrôle mobile 360 px : aperçu visible, cibles tactiles et aucune large
   }));
   expect(buttons.filter(button => button.width > 0 && button.height > 0).every(button => button.height >= 44 && button.width >= 44)).toBe(true);
 });
+
+test('back-office : styles et commandes utilisables à 360 px', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/create');
+  await page.evaluate(() => {
+    document.body.innerHTML = `<main class="df-admin-page"><section class="df-admin-content">
+      <div class="df-admin-kpis"><article><small>Revenus</small></article></div>
+      <section class="df-admin-panel df-admin-payments"><div class="df-admin-payment-filters">
+        <label>Recherche<div class="df-admin-search"><input aria-label="Recherche paiement"></div></label>
+        <label>Statut<select aria-label="Statut"><option>Tous</option></select></label>
+        <label>Du<input aria-label="Du" type="date"></label><label>Au<input aria-label="Au" type="date"></label>
+      </div><div class="df-admin-table-wrap"><table class="df-admin-table df-admin-payment-table"><tbody><tr><td>Transaction de test</td></tr></tbody></table></div>
+      <div class="df-admin-pagination"><span>1–1 sur 1</span><div><button class="df-btn df-outline">Précédent</button><button class="df-btn df-outline">Suivant</button></div></div></section>
+      <section class="df-admin-panel df-admin-users-panel"><div class="df-admin-user-search"><label>Utilisateur</label><div class="df-admin-search"><input aria-label="Recherche utilisateur"></div></div></section>
+    </section></main>`;
+  });
+  const layout = await page.evaluate(() => {
+    const viewport = document.documentElement.clientWidth;
+    const table = document.querySelector('.df-admin-table-wrap') as HTMLElement;
+    const controls = Array.from(document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>('.df-admin-payment-filters input, .df-admin-payment-filters select, .df-admin-user-search input, .df-admin-pagination button'));
+    return { viewport, documentWidth: document.documentElement.scrollWidth, tableWidth: table.clientWidth, tableContentWidth: table.scrollWidth, overflowX: getComputedStyle(table).overflowX, controlSizes: controls.map(control => ({ width: control.getBoundingClientRect().width, height: control.getBoundingClientRect().height })) };
+  });
+  expect(layout.viewport).toBe(360);
+  expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewport);
+  expect(layout.overflowX).toBe('auto');
+  expect(layout.tableContentWidth).toBeGreaterThan(layout.tableWidth);
+  expect(layout.controlSizes.length).toBeGreaterThan(0);
+  expect(layout.controlSizes.every(control => control.width >= 44 && control.height >= 44)).toBe(true);
+});
