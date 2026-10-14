@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getAuthSession } from '@/lib/auth-session';
-import { getOwnedDocument, getOwnedPaymentReceipt, hasDocumentEntitlement, isTermsAccepted } from '@/lib/data/access';
+import { getOwnedDocument, getOwnedPaymentReceipt, hasDocumentEntitlement, isAccountSuspended, isTermsAccepted } from '@/lib/data/access';
 import { createPaymentIntent, findPaymentIntent, latestPendingIntent, settlePayment } from '@/lib/data/payments';
 import { configuredDocumentPrice, getPlatformMerchant, verifyKkiapay } from '@/lib/payments';
 import { rateLimitResponse } from '@/lib/rate-limit';
@@ -15,6 +15,7 @@ export async function POST(request: Request) {
   if (originError) return originError;
   const session = await getAuthSession();
   if (!session?.user) return NextResponse.json({ error: 'Connectez-vous pour acheter un export.' }, { status: 401 });
+  if (await isAccountSuspended(session.user.id)) return NextResponse.json({ error: 'Votre compte est suspendu. Contactez l’administration.' }, { status: 403 });
   if (!session.user.emailVerified) return NextResponse.json({ error: 'Confirmez votre adresse e-mail pour continuer.' }, { status: 403 });
   const limited = await rateLimitResponse(request, 'creator-payment-intent', 5);
   if (limited) return limited;
@@ -43,6 +44,7 @@ export async function PUT(request: Request) {
   if (originError) return originError;
   const session = await getAuthSession();
   if (!session?.user) return NextResponse.json({ error: 'Connexion requise.' }, { status: 401 });
+  if (await isAccountSuspended(session.user.id)) return NextResponse.json({ error: 'Votre compte est suspendu. Contactez l’administration.' }, { status: 403 });
   const limited = await rateLimitResponse(request, 'creator-payment-confirm', 10);
   if (limited) return limited;
   const merchant = getPlatformMerchant();

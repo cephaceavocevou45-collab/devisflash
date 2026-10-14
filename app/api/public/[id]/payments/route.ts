@@ -3,6 +3,7 @@ import { decryptMerchantKeys, verifyKkiapay } from '@/lib/payments';
 import { getPublicDocument } from '@/lib/data/access';
 import { createCustomerPaymentIntent, findPaymentIntent, getOwnedMerchantKeys, settlePayment } from '@/lib/data/payments';
 import { rateLimitResponse } from '@/lib/rate-limit';
+import { isAccountSuspended } from '@/lib/data/access';
 
 export const runtime = 'nodejs';
 
@@ -14,6 +15,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // Full-balance policy: ignore all client-provided amount values. The server
   // derives the outstanding balance from the published document and receipts.
   const result = await createCustomerPaymentIntent(id);
+  if (result.kind === 'suspended') return NextResponse.json({ error: 'Les paiements de ce document sont temporairement suspendus.' }, { status: 403 });
   if (result.kind === 'missing') return NextResponse.json({ error: 'Document public introuvable.' }, { status: 404 });
   if (result.kind === 'closed') return NextResponse.json({ error: 'Approuvez ce devis avant le règlement.' }, { status: 409 });
   if (result.kind === 'paid') return NextResponse.json({ error: 'Ce document est déjà réglé.' }, { status: 409 });
@@ -35,6 +37,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (!body || typeof body !== 'object' || typeof body.intentId !== 'string' || typeof body.transactionId !== 'string' || body.transactionId.length < 1 || body.transactionId.length > 150) return NextResponse.json({ error: 'Référence de transaction invalide.' }, { status: 400 });
   const document = await getPublicDocument(id);
   if (!document) return NextResponse.json({ error: 'Document public introuvable.' }, { status: 404 });
+  if (await isAccountSuspended(document.ownerId)) return NextResponse.json({ error: 'Les paiements de ce document sont temporairement suspendus.' }, { status: 403 });
   const payment = await findPaymentIntent(body.intentId, document.ownerId, 'customer_invoice');
   if (!payment || payment.documentId !== id) return NextResponse.json({ error: 'Paiement introuvable.' }, { status: 404 });
   if (payment.status === 'success') return NextResponse.json({ ok: true, receiptNumber: payment.receiptNumber });

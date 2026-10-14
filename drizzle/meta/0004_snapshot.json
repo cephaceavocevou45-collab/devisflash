@@ -1,0 +1,1388 @@
+{
+    "id":  "6f3f5b99-d63d-4b03-ba63-51e877132ba5",
+    "prevId":  "cc953e84-af89-4870-9eed-af474ab2c64b",
+    "version":  "7",
+    "dialect":  "postgresql",
+    "tables":  {
+                   "public.account":  {
+                                          "name":  "account",
+                                          "schema":  "",
+                                          "columns":  {
+                                                          "id":  {
+                                                                     "name":  "id",
+                                                                     "type":  "text",
+                                                                     "primaryKey":  true,
+                                                                     "notNull":  true
+                                                                 },
+                                                          "account_id":  {
+                                                                             "name":  "account_id",
+                                                                             "type":  "text",
+                                                                             "primaryKey":  false,
+                                                                             "notNull":  true
+                                                                         },
+                                                          "provider_id":  {
+                                                                              "name":  "provider_id",
+                                                                              "type":  "text",
+                                                                              "primaryKey":  false,
+                                                                              "notNull":  true
+                                                                          },
+                                                          "user_id":  {
+                                                                          "name":  "user_id",
+                                                                          "type":  "text",
+                                                                          "primaryKey":  false,
+                                                                          "notNull":  true
+                                                                      },
+                                                          "access_token":  {
+                                                                               "name":  "access_token",
+                                                                               "type":  "text",
+                                                                               "primaryKey":  false,
+                                                                               "notNull":  false
+                                                                           },
+                                                          "refresh_token":  {
+                                                                                "name":  "refresh_token",
+                                                                                "type":  "text",
+                                                                                "primaryKey":  false,
+                                                                                "notNull":  false
+                                                                            },
+                                                          "id_token":  {
+                                                                           "name":  "id_token",
+                                                                           "type":  "text",
+                                                                           "primaryKey":  false,
+                                                                           "notNull":  false
+                                                                       },
+                                                          "access_token_expires_at":  {
+                                                                                          "name":  "access_token_expires_at",
+                                                                                          "type":  "timestamp with time zone",
+                                                                                          "primaryKey":  false,
+                                                                                          "notNull":  false
+                                                                                      },
+                                                          "refresh_token_expires_at":  {
+                                                                                           "name":  "refresh_token_expires_at",
+                                                                                           "type":  "timestamp with time zone",
+                                                                                           "primaryKey":  false,
+                                                                                           "notNull":  false
+                                                                                       },
+                                                          "scope":  {
+                                                                        "name":  "scope",
+                                                                        "type":  "text",
+                                                                        "primaryKey":  false,
+                                                                        "notNull":  false
+                                                                    },
+                                                          "password":  {
+                                                                           "name":  "password",
+                                                                           "type":  "text",
+                                                                           "primaryKey":  false,
+                                                                           "notNull":  false
+                                                                       },
+                                                          "created_at":  {
+                                                                             "name":  "created_at",
+                                                                             "type":  "timestamp with time zone",
+                                                                             "primaryKey":  false,
+                                                                             "notNull":  true,
+                                                                             "default":  "now()"
+                                                                         },
+                                                          "updated_at":  {
+                                                                             "name":  "updated_at",
+                                                                             "type":  "timestamp with time zone",
+                                                                             "primaryKey":  false,
+                                                                             "notNull":  true,
+                                                                             "default":  "now()"
+                                                                         }
+                                                      },
+                                          "indexes":  {
+                                                          "account_user_id_idx":  {
+                                                                                      "name":  "account_user_id_idx",
+                                                                                      "columns":  [
+                                                                                                      {
+                                                                                                          "expression":  "user_id",
+                                                                                                          "isExpression":  false,
+                                                                                                          "asc":  true,
+                                                                                                          "nulls":  "last"
+                                                                                                      }
+                                                                                                  ],
+                                                                                      "isUnique":  false,
+                                                                                      "concurrently":  false,
+                                                                                      "method":  "btree",
+                                                                                      "with":  {
+
+                                                                                               }
+                                                                                  }
+                                                      },
+                                          "foreignKeys":  {
+                                                              "account_user_id_user_id_fk":  {
+                                                                                                 "name":  "account_user_id_user_id_fk",
+                                                                                                 "tableFrom":  "account",
+                                                                                                 "tableTo":  "user",
+                                                                                                 "columnsFrom":  [
+                                                                                                                     "user_id"
+                                                                                                                 ],
+                                                                                                 "columnsTo":  [
+                                                                                                                   "id"
+                                                                                                               ],
+                                                                                                 "onDelete":  "cascade",
+                                                                                                 "onUpdate":  "no action"
+                                                                                             }
+                                                          },
+                                          "compositePrimaryKeys":  {
+
+                                                                   },
+                                          "uniqueConstraints":  {
+
+                                                                },
+                                          "policies":  {
+
+                                                       },
+                                          "checkConstraints":  {
+
+                                                               },
+                                          "isRLSEnabled":  false
+                                      },
+                   "public.api_rate_limits":  {
+                                                  "name":  "api_rate_limits",
+                                                  "schema":  "",
+                                                  "columns":  {
+                                                                  "key_hash":  {
+                                                                                   "name":  "key_hash",
+                                                                                   "type":  "text",
+                                                                                   "primaryKey":  true,
+                                                                                   "notNull":  true
+                                                                               },
+                                                                  "window_started_at":  {
+                                                                                            "name":  "window_started_at",
+                                                                                            "type":  "timestamp with time zone",
+                                                                                            "primaryKey":  false,
+                                                                                            "notNull":  true
+                                                                                        },
+                                                                  "request_count":  {
+                                                                                        "name":  "request_count",
+                                                                                        "type":  "integer",
+                                                                                        "primaryKey":  false,
+                                                                                        "notNull":  true
+                                                                                    }
+                                                              },
+                                                  "indexes":  {
+
+                                                              },
+                                                  "foreignKeys":  {
+
+                                                                  },
+                                                  "compositePrimaryKeys":  {
+
+                                                                           },
+                                                  "uniqueConstraints":  {
+
+                                                                        },
+                                                  "policies":  {
+
+                                                               },
+                                                  "checkConstraints":  {
+                                                                           "api_rate_limit_hash_check":  {
+                                                                                                             "name":  "api_rate_limit_hash_check",
+                                                                                                             "value":  "\"api_rate_limits\".\"key_hash\" ~ \u0027^[a-f0-9]{64}$\u0027"
+                                                                                                         },
+                                                                           "api_rate_limit_count_check":  {
+                                                                                                              "name":  "api_rate_limit_count_check",
+                                                                                                              "value":  "\"api_rate_limits\".\"request_count\" \u003e 0"
+                                                                                                          }
+                                                                       },
+                                                  "isRLSEnabled":  false
+                                              },
+                   "public.document_entitlements":  {
+                                                        "name":  "document_entitlements",
+                                                        "schema":  "",
+                                                        "columns":  {
+                                                                        "document_id":  {
+                                                                                            "name":  "document_id",
+                                                                                            "type":  "uuid",
+                                                                                            "primaryKey":  true,
+                                                                                            "notNull":  true
+                                                                                        },
+                                                                        "owner_id":  {
+                                                                                         "name":  "owner_id",
+                                                                                         "type":  "text",
+                                                                                         "primaryKey":  false,
+                                                                                         "notNull":  true
+                                                                                     },
+                                                                        "payment_id":  {
+                                                                                           "name":  "payment_id",
+                                                                                           "type":  "uuid",
+                                                                                           "primaryKey":  false,
+                                                                                           "notNull":  true
+                                                                                       },
+                                                                        "unlocked_at":  {
+                                                                                            "name":  "unlocked_at",
+                                                                                            "type":  "timestamp with time zone",
+                                                                                            "primaryKey":  false,
+                                                                                            "notNull":  true,
+                                                                                            "default":  "now()"
+                                                                                        }
+                                                                    },
+                                                        "indexes":  {
+
+                                                                    },
+                                                        "foreignKeys":  {
+                                                                            "document_entitlements_document_id_documents_id_fk":  {
+                                                                                                                                      "name":  "document_entitlements_document_id_documents_id_fk",
+                                                                                                                                      "tableFrom":  "document_entitlements",
+                                                                                                                                      "tableTo":  "documents",
+                                                                                                                                      "columnsFrom":  [
+                                                                                                                                                          "document_id"
+                                                                                                                                                      ],
+                                                                                                                                      "columnsTo":  [
+                                                                                                                                                        "id"
+                                                                                                                                                    ],
+                                                                                                                                      "onDelete":  "cascade",
+                                                                                                                                      "onUpdate":  "no action"
+                                                                                                                                  },
+                                                                            "document_entitlements_owner_id_user_id_fk":  {
+                                                                                                                              "name":  "document_entitlements_owner_id_user_id_fk",
+                                                                                                                              "tableFrom":  "document_entitlements",
+                                                                                                                              "tableTo":  "user",
+                                                                                                                              "columnsFrom":  [
+                                                                                                                                                  "owner_id"
+                                                                                                                                              ],
+                                                                                                                              "columnsTo":  [
+                                                                                                                                                "id"
+                                                                                                                                            ],
+                                                                                                                              "onDelete":  "cascade",
+                                                                                                                              "onUpdate":  "no action"
+                                                                                                                          },
+                                                                            "document_entitlements_payment_id_document_payments_id_fk":  {
+                                                                                                                                             "name":  "document_entitlements_payment_id_document_payments_id_fk",
+                                                                                                                                             "tableFrom":  "document_entitlements",
+                                                                                                                                             "tableTo":  "document_payments",
+                                                                                                                                             "columnsFrom":  [
+                                                                                                                                                                 "payment_id"
+                                                                                                                                                             ],
+                                                                                                                                             "columnsTo":  [
+                                                                                                                                                               "id"
+                                                                                                                                                           ],
+                                                                                                                                             "onDelete":  "no action",
+                                                                                                                                             "onUpdate":  "no action"
+                                                                                                                                         },
+                                                                            "document_entitlements_document_owner_fk":  {
+                                                                                                                            "name":  "document_entitlements_document_owner_fk",
+                                                                                                                            "tableFrom":  "document_entitlements",
+                                                                                                                            "tableTo":  "documents",
+                                                                                                                            "columnsFrom":  [
+                                                                                                                                                "document_id",
+                                                                                                                                                "owner_id"
+                                                                                                                                            ],
+                                                                                                                            "columnsTo":  [
+                                                                                                                                              "id",
+                                                                                                                                              "owner_id"
+                                                                                                                                          ],
+                                                                                                                            "onDelete":  "cascade",
+                                                                                                                            "onUpdate":  "no action"
+                                                                                                                        }
+                                                                        },
+                                                        "compositePrimaryKeys":  {
+
+                                                                                 },
+                                                        "uniqueConstraints":  {
+                                                                                  "document_entitlements_payment_id_unique":  {
+                                                                                                                                  "name":  "document_entitlements_payment_id_unique",
+                                                                                                                                  "nullsNotDistinct":  false,
+                                                                                                                                  "columns":  [
+                                                                                                                                                  "payment_id"
+                                                                                                                                              ]
+                                                                                                                              }
+                                                                              },
+                                                        "policies":  {
+
+                                                                     },
+                                                        "checkConstraints":  {
+
+                                                                             },
+                                                        "isRLSEnabled":  false
+                                                    },
+                   "public.document_payments":  {
+                                                    "name":  "document_payments",
+                                                    "schema":  "",
+                                                    "columns":  {
+                                                                    "id":  {
+                                                                               "name":  "id",
+                                                                               "type":  "uuid",
+                                                                               "primaryKey":  true,
+                                                                               "notNull":  true,
+                                                                               "default":  "gen_random_uuid()"
+                                                                           },
+                                                                    "document_id":  {
+                                                                                        "name":  "document_id",
+                                                                                        "type":  "uuid",
+                                                                                        "primaryKey":  false,
+                                                                                        "notNull":  true
+                                                                                    },
+                                                                    "owner_id":  {
+                                                                                     "name":  "owner_id",
+                                                                                     "type":  "text",
+                                                                                     "primaryKey":  false,
+                                                                                     "notNull":  true
+                                                                                 },
+                                                                    "kind":  {
+                                                                                 "name":  "kind",
+                                                                                 "type":  "text",
+                                                                                 "primaryKey":  false,
+                                                                                 "notNull":  true
+                                                                             },
+                                                                    "amount":  {
+                                                                                   "name":  "amount",
+                                                                                   "type":  "integer",
+                                                                                   "primaryKey":  false,
+                                                                                   "notNull":  true
+                                                                               },
+                                                                    "currency":  {
+                                                                                     "name":  "currency",
+                                                                                     "type":  "text",
+                                                                                     "primaryKey":  false,
+                                                                                     "notNull":  true,
+                                                                                     "default":  "\u0027XOF\u0027"
+                                                                                 },
+                                                                    "status":  {
+                                                                                   "name":  "status",
+                                                                                   "type":  "text",
+                                                                                   "primaryKey":  false,
+                                                                                   "notNull":  true,
+                                                                                   "default":  "\u0027pending\u0027"
+                                                                               },
+                                                                    "partner_id":  {
+                                                                                       "name":  "partner_id",
+                                                                                       "type":  "text",
+                                                                                       "primaryKey":  false,
+                                                                                       "notNull":  true
+                                                                                   },
+                                                                    "provider_transaction_id":  {
+                                                                                                    "name":  "provider_transaction_id",
+                                                                                                    "type":  "text",
+                                                                                                    "primaryKey":  false,
+                                                                                                    "notNull":  false
+                                                                                                },
+                                                                    "method":  {
+                                                                                   "name":  "method",
+                                                                                   "type":  "text",
+                                                                                   "primaryKey":  false,
+                                                                                   "notNull":  false
+                                                                               },
+                                                                    "performed_at":  {
+                                                                                         "name":  "performed_at",
+                                                                                         "type":  "timestamp with time zone",
+                                                                                         "primaryKey":  false,
+                                                                                         "notNull":  false
+                                                                                     },
+                                                                    "receipt_number":  {
+                                                                                           "name":  "receipt_number",
+                                                                                           "type":  "text",
+                                                                                           "primaryKey":  false,
+                                                                                           "notNull":  false
+                                                                                       },
+                                                                    "created_at":  {
+                                                                                       "name":  "created_at",
+                                                                                       "type":  "timestamp with time zone",
+                                                                                       "primaryKey":  false,
+                                                                                       "notNull":  true,
+                                                                                       "default":  "now()"
+                                                                                   }
+                                                                },
+                                                    "indexes":  {
+                                                                    "document_payments_doc_status_idx":  {
+                                                                                                             "name":  "document_payments_doc_status_idx",
+                                                                                                             "columns":  [
+                                                                                                                             {
+                                                                                                                                 "expression":  "document_id",
+                                                                                                                                 "isExpression":  false,
+                                                                                                                                 "asc":  true,
+                                                                                                                                 "nulls":  "last"
+                                                                                                                             },
+                                                                                                                             {
+                                                                                                                                 "expression":  "status",
+                                                                                                                                 "isExpression":  false,
+                                                                                                                                 "asc":  true,
+                                                                                                                                 "nulls":  "last"
+                                                                                                                             },
+                                                                                                                             {
+                                                                                                                                 "expression":  "created_at",
+                                                                                                                                 "isExpression":  false,
+                                                                                                                                 "asc":  true,
+                                                                                                                                 "nulls":  "last"
+                                                                                                                             }
+                                                                                                                         ],
+                                                                                                             "isUnique":  false,
+                                                                                                             "concurrently":  false,
+                                                                                                             "method":  "btree",
+                                                                                                             "with":  {
+
+                                                                                                                      }
+                                                                                                         }
+                                                                },
+                                                    "foreignKeys":  {
+                                                                        "document_payments_document_id_documents_id_fk":  {
+                                                                                                                              "name":  "document_payments_document_id_documents_id_fk",
+                                                                                                                              "tableFrom":  "document_payments",
+                                                                                                                              "tableTo":  "documents",
+                                                                                                                              "columnsFrom":  [
+                                                                                                                                                  "document_id"
+                                                                                                                                              ],
+                                                                                                                              "columnsTo":  [
+                                                                                                                                                "id"
+                                                                                                                                            ],
+                                                                                                                              "onDelete":  "cascade",
+                                                                                                                              "onUpdate":  "no action"
+                                                                                                                          },
+                                                                        "document_payments_owner_id_user_id_fk":  {
+                                                                                                                      "name":  "document_payments_owner_id_user_id_fk",
+                                                                                                                      "tableFrom":  "document_payments",
+                                                                                                                      "tableTo":  "user",
+                                                                                                                      "columnsFrom":  [
+                                                                                                                                          "owner_id"
+                                                                                                                                      ],
+                                                                                                                      "columnsTo":  [
+                                                                                                                                        "id"
+                                                                                                                                    ],
+                                                                                                                      "onDelete":  "cascade",
+                                                                                                                      "onUpdate":  "no action"
+                                                                                                                  },
+                                                                        "document_payments_document_owner_fk":  {
+                                                                                                                    "name":  "document_payments_document_owner_fk",
+                                                                                                                    "tableFrom":  "document_payments",
+                                                                                                                    "tableTo":  "documents",
+                                                                                                                    "columnsFrom":  [
+                                                                                                                                        "document_id",
+                                                                                                                                        "owner_id"
+                                                                                                                                    ],
+                                                                                                                    "columnsTo":  [
+                                                                                                                                      "id",
+                                                                                                                                      "owner_id"
+                                                                                                                                  ],
+                                                                                                                    "onDelete":  "cascade",
+                                                                                                                    "onUpdate":  "no action"
+                                                                                                                }
+                                                                    },
+                                                    "compositePrimaryKeys":  {
+
+                                                                             },
+                                                    "uniqueConstraints":  {
+                                                                              "document_payments_partner_id_unique":  {
+                                                                                                                          "name":  "document_payments_partner_id_unique",
+                                                                                                                          "nullsNotDistinct":  false,
+                                                                                                                          "columns":  [
+                                                                                                                                          "partner_id"
+                                                                                                                                      ]
+                                                                                                                      },
+                                                                              "document_payments_provider_transaction_id_unique":  {
+                                                                                                                                       "name":  "document_payments_provider_transaction_id_unique",
+                                                                                                                                       "nullsNotDistinct":  false,
+                                                                                                                                       "columns":  [
+                                                                                                                                                       "provider_transaction_id"
+                                                                                                                                                   ]
+                                                                                                                                   }
+                                                                          },
+                                                    "policies":  {
+
+                                                                 },
+                                                    "checkConstraints":  {
+                                                                             "document_payments_kind_check":  {
+                                                                                                                  "name":  "document_payments_kind_check",
+                                                                                                                  "value":  "\"document_payments\".\"kind\" in (\u0027creator_unlock\u0027, \u0027customer_invoice\u0027)"
+                                                                                                              },
+                                                                             "document_payments_amount_check":  {
+                                                                                                                    "name":  "document_payments_amount_check",
+                                                                                                                    "value":  "\"document_payments\".\"amount\" \u003e 0"
+                                                                                                                },
+                                                                             "document_payments_currency_check":  {
+                                                                                                                      "name":  "document_payments_currency_check",
+                                                                                                                      "value":  "\"document_payments\".\"currency\" = \u0027XOF\u0027"
+                                                                                                                  },
+                                                                             "document_payments_status_check":  {
+                                                                                                                    "name":  "document_payments_status_check",
+                                                                                                                    "value":  "\"document_payments\".\"status\" in (\u0027pending\u0027, \u0027success\u0027, \u0027failed\u0027)"
+                                                                                                                }
+                                                                         },
+                                                    "isRLSEnabled":  false
+                                                },
+                   "public.documents":  {
+                                            "name":  "documents",
+                                            "schema":  "",
+                                            "columns":  {
+                                                            "id":  {
+                                                                       "name":  "id",
+                                                                       "type":  "uuid",
+                                                                       "primaryKey":  true,
+                                                                       "notNull":  true,
+                                                                       "default":  "gen_random_uuid()"
+                                                                   },
+                                                            "owner_id":  {
+                                                                             "name":  "owner_id",
+                                                                             "type":  "text",
+                                                                             "primaryKey":  false,
+                                                                             "notNull":  true
+                                                                         },
+                                                            "payload":  {
+                                                                            "name":  "payload",
+                                                                            "type":  "jsonb",
+                                                                            "primaryKey":  false,
+                                                                            "notNull":  true
+                                                                        },
+                                                            "status":  {
+                                                                           "name":  "status",
+                                                                           "type":  "text",
+                                                                           "primaryKey":  false,
+                                                                           "notNull":  true,
+                                                                           "default":  "\u0027Brouillon\u0027"
+                                                                       },
+                                                            "is_public":  {
+                                                                              "name":  "is_public",
+                                                                              "type":  "boolean",
+                                                                              "primaryKey":  false,
+                                                                              "notNull":  true,
+                                                                              "default":  false
+                                                                          },
+                                                            "created_at":  {
+                                                                               "name":  "created_at",
+                                                                               "type":  "timestamp with time zone",
+                                                                               "primaryKey":  false,
+                                                                               "notNull":  true,
+                                                                               "default":  "now()"
+                                                                           },
+                                                            "updated_at":  {
+                                                                               "name":  "updated_at",
+                                                                               "type":  "timestamp with time zone",
+                                                                               "primaryKey":  false,
+                                                                               "notNull":  true,
+                                                                               "default":  "now()"
+                                                                           }
+                                                        },
+                                            "indexes":  {
+                                                            "documents_owner_updated_idx":  {
+                                                                                                "name":  "documents_owner_updated_idx",
+                                                                                                "columns":  [
+                                                                                                                {
+                                                                                                                    "expression":  "owner_id",
+                                                                                                                    "isExpression":  false,
+                                                                                                                    "asc":  true,
+                                                                                                                    "nulls":  "last"
+                                                                                                                },
+                                                                                                                {
+                                                                                                                    "expression":  "updated_at",
+                                                                                                                    "isExpression":  false,
+                                                                                                                    "asc":  true,
+                                                                                                                    "nulls":  "last"
+                                                                                                                }
+                                                                                                            ],
+                                                                                                "isUnique":  false,
+                                                                                                "concurrently":  false,
+                                                                                                "method":  "btree",
+                                                                                                "with":  {
+
+                                                                                                         }
+                                                                                            }
+                                                        },
+                                            "foreignKeys":  {
+                                                                "documents_owner_id_user_id_fk":  {
+                                                                                                      "name":  "documents_owner_id_user_id_fk",
+                                                                                                      "tableFrom":  "documents",
+                                                                                                      "tableTo":  "user",
+                                                                                                      "columnsFrom":  [
+                                                                                                                          "owner_id"
+                                                                                                                      ],
+                                                                                                      "columnsTo":  [
+                                                                                                                        "id"
+                                                                                                                    ],
+                                                                                                      "onDelete":  "cascade",
+                                                                                                      "onUpdate":  "no action"
+                                                                                                  }
+                                                            },
+                                            "compositePrimaryKeys":  {
+
+                                                                     },
+                                            "uniqueConstraints":  {
+                                                                      "documents_id_owner_unique":  {
+                                                                                                        "name":  "documents_id_owner_unique",
+                                                                                                        "nullsNotDistinct":  false,
+                                                                                                        "columns":  [
+                                                                                                                        "id",
+                                                                                                                        "owner_id"
+                                                                                                                    ]
+                                                                                                    }
+                                                                  },
+                                            "policies":  {
+
+                                                         },
+                                            "checkConstraints":  {
+                                                                     "documents_status_check":  {
+                                                                                                    "name":  "documents_status_check",
+                                                                                                    "value":  "\"documents\".\"status\" in (\u0027Brouillon\u0027, \u0027En attente\u0027, \u0027ApprouvÃƒÂ©\u0027, \u0027PayÃƒÂ©\u0027)"
+                                                                                                }
+                                                                 },
+                                            "isRLSEnabled":  false
+                                        },
+                   "public.legal_acceptances":  {
+                                                    "name":  "legal_acceptances",
+                                                    "schema":  "",
+                                                    "columns":  {
+                                                                    "user_id":  {
+                                                                                    "name":  "user_id",
+                                                                                    "type":  "text",
+                                                                                    "primaryKey":  false,
+                                                                                    "notNull":  true
+                                                                                },
+                                                                    "terms_version":  {
+                                                                                          "name":  "terms_version",
+                                                                                          "type":  "text",
+                                                                                          "primaryKey":  false,
+                                                                                          "notNull":  true
+                                                                                      },
+                                                                    "accepted_at":  {
+                                                                                        "name":  "accepted_at",
+                                                                                        "type":  "timestamp with time zone",
+                                                                                        "primaryKey":  false,
+                                                                                        "notNull":  true,
+                                                                                        "default":  "now()"
+                                                                                    }
+                                                                },
+                                                    "indexes":  {
+
+                                                                },
+                                                    "foreignKeys":  {
+                                                                        "legal_acceptances_user_id_user_id_fk":  {
+                                                                                                                     "name":  "legal_acceptances_user_id_user_id_fk",
+                                                                                                                     "tableFrom":  "legal_acceptances",
+                                                                                                                     "tableTo":  "user",
+                                                                                                                     "columnsFrom":  [
+                                                                                                                                         "user_id"
+                                                                                                                                     ],
+                                                                                                                     "columnsTo":  [
+                                                                                                                                       "id"
+                                                                                                                                   ],
+                                                                                                                     "onDelete":  "cascade",
+                                                                                                                     "onUpdate":  "no action"
+                                                                                                                 }
+                                                                    },
+                                                    "compositePrimaryKeys":  {
+                                                                                 "legal_acceptances_user_id_terms_version_pk":  {
+                                                                                                                                    "name":  "legal_acceptances_user_id_terms_version_pk",
+                                                                                                                                    "columns":  [
+                                                                                                                                                    "user_id",
+                                                                                                                                                    "terms_version"
+                                                                                                                                                ]
+                                                                                                                                }
+                                                                             },
+                                                    "uniqueConstraints":  {
+
+                                                                          },
+                                                    "policies":  {
+
+                                                                 },
+                                                    "checkConstraints":  {
+
+                                                                         },
+                                                    "isRLSEnabled":  false
+                                                },
+                   "public.merchant_payment_accounts":  {
+                                                            "name":  "merchant_payment_accounts",
+                                                            "schema":  "",
+                                                            "columns":  {
+                                                                            "owner_id":  {
+                                                                                             "name":  "owner_id",
+                                                                                             "type":  "text",
+                                                                                             "primaryKey":  true,
+                                                                                             "notNull":  true
+                                                                                         },
+                                                                            "provider":  {
+                                                                                             "name":  "provider",
+                                                                                             "type":  "text",
+                                                                                             "primaryKey":  false,
+                                                                                             "notNull":  true,
+                                                                                             "default":  "\u0027kkiapay\u0027"
+                                                                                         },
+                                                                            "encrypted_keys":  {
+                                                                                                   "name":  "encrypted_keys",
+                                                                                                   "type":  "text",
+                                                                                                   "primaryKey":  false,
+                                                                                                   "notNull":  true
+                                                                                               },
+                                                                            "sandbox":  {
+                                                                                            "name":  "sandbox",
+                                                                                            "type":  "boolean",
+                                                                                            "primaryKey":  false,
+                                                                                            "notNull":  true,
+                                                                                            "default":  true
+                                                                                        },
+                                                                            "updated_at":  {
+                                                                                               "name":  "updated_at",
+                                                                                               "type":  "timestamp with time zone",
+                                                                                               "primaryKey":  false,
+                                                                                               "notNull":  true,
+                                                                                               "default":  "now()"
+                                                                                           }
+                                                                        },
+                                                            "indexes":  {
+
+                                                                        },
+                                                            "foreignKeys":  {
+                                                                                "merchant_payment_accounts_owner_id_user_id_fk":  {
+                                                                                                                                      "name":  "merchant_payment_accounts_owner_id_user_id_fk",
+                                                                                                                                      "tableFrom":  "merchant_payment_accounts",
+                                                                                                                                      "tableTo":  "user",
+                                                                                                                                      "columnsFrom":  [
+                                                                                                                                                          "owner_id"
+                                                                                                                                                      ],
+                                                                                                                                      "columnsTo":  [
+                                                                                                                                                        "id"
+                                                                                                                                                    ],
+                                                                                                                                      "onDelete":  "cascade",
+                                                                                                                                      "onUpdate":  "no action"
+                                                                                                                                  }
+                                                                            },
+                                                            "compositePrimaryKeys":  {
+
+                                                                                     },
+                                                            "uniqueConstraints":  {
+
+                                                                                  },
+                                                            "policies":  {
+
+                                                                         },
+                                                            "checkConstraints":  {
+                                                                                     "merchant_payment_provider_check":  {
+                                                                                                                             "name":  "merchant_payment_provider_check",
+                                                                                                                             "value":  "\"merchant_payment_accounts\".\"provider\" = \u0027kkiapay\u0027"
+                                                                                                                         }
+                                                                                 },
+                                                            "isRLSEnabled":  false
+                                                        },
+                   "public.payment_webhook_events":  {
+                                                         "name":  "payment_webhook_events",
+                                                         "schema":  "",
+                                                         "columns":  {
+                                                                         "id":  {
+                                                                                    "name":  "id",
+                                                                                    "type":  "uuid",
+                                                                                    "primaryKey":  true,
+                                                                                    "notNull":  true,
+                                                                                    "default":  "gen_random_uuid()"
+                                                                                },
+                                                                         "payment_id":  {
+                                                                                            "name":  "payment_id",
+                                                                                            "type":  "uuid",
+                                                                                            "primaryKey":  false,
+                                                                                            "notNull":  false
+                                                                                        },
+                                                                         "transaction_id":  {
+                                                                                                "name":  "transaction_id",
+                                                                                                "type":  "text",
+                                                                                                "primaryKey":  false,
+                                                                                                "notNull":  false
+                                                                                            },
+                                                                         "partner_id":  {
+                                                                                            "name":  "partner_id",
+                                                                                            "type":  "text",
+                                                                                            "primaryKey":  false,
+                                                                                            "notNull":  false
+                                                                                        },
+                                                                         "event_type":  {
+                                                                                            "name":  "event_type",
+                                                                                            "type":  "text",
+                                                                                            "primaryKey":  false,
+                                                                                            "notNull":  true
+                                                                                        },
+                                                                         "signature_valid":  {
+                                                                                                 "name":  "signature_valid",
+                                                                                                 "type":  "boolean",
+                                                                                                 "primaryKey":  false,
+                                                                                                 "notNull":  true
+                                                                                             },
+                                                                         "processing_status":  {
+                                                                                                   "name":  "processing_status",
+                                                                                                   "type":  "text",
+                                                                                                   "primaryKey":  false,
+                                                                                                   "notNull":  true
+                                                                                               },
+                                                                         "failure_reason":  {
+                                                                                                "name":  "failure_reason",
+                                                                                                "type":  "text",
+                                                                                                "primaryKey":  false,
+                                                                                                "notNull":  false
+                                                                                            },
+                                                                         "received_at":  {
+                                                                                             "name":  "received_at",
+                                                                                             "type":  "timestamp with time zone",
+                                                                                             "primaryKey":  false,
+                                                                                             "notNull":  true,
+                                                                                             "default":  "now()"
+                                                                                         },
+                                                                         "processed_at":  {
+                                                                                              "name":  "processed_at",
+                                                                                              "type":  "timestamp with time zone",
+                                                                                              "primaryKey":  false,
+                                                                                              "notNull":  false
+                                                                                          }
+                                                                     },
+                                                         "indexes":  {
+                                                                         "payment_webhook_events_received_idx":  {
+                                                                                                                     "name":  "payment_webhook_events_received_idx",
+                                                                                                                     "columns":  [
+                                                                                                                                     {
+                                                                                                                                         "expression":  "received_at",
+                                                                                                                                         "isExpression":  false,
+                                                                                                                                         "asc":  true,
+                                                                                                                                         "nulls":  "last"
+                                                                                                                                     }
+                                                                                                                                 ],
+                                                                                                                     "isUnique":  false,
+                                                                                                                     "concurrently":  false,
+                                                                                                                     "method":  "btree",
+                                                                                                                     "with":  {
+
+                                                                                                                              }
+                                                                                                                 },
+                                                                         "payment_webhook_events_transaction_idx":  {
+                                                                                                                        "name":  "payment_webhook_events_transaction_idx",
+                                                                                                                        "columns":  [
+                                                                                                                                        {
+                                                                                                                                            "expression":  "transaction_id",
+                                                                                                                                            "isExpression":  false,
+                                                                                                                                            "asc":  true,
+                                                                                                                                            "nulls":  "last"
+                                                                                                                                        }
+                                                                                                                                    ],
+                                                                                                                        "isUnique":  false,
+                                                                                                                        "concurrently":  false,
+                                                                                                                        "method":  "btree",
+                                                                                                                        "with":  {
+
+                                                                                                                                 }
+                                                                                                                    }
+                                                                     },
+                                                         "foreignKeys":  {
+                                                                             "payment_webhook_events_payment_id_document_payments_id_fk":  {
+                                                                                                                                               "name":  "payment_webhook_events_payment_id_document_payments_id_fk",
+                                                                                                                                               "tableFrom":  "payment_webhook_events",
+                                                                                                                                               "tableTo":  "document_payments",
+                                                                                                                                               "columnsFrom":  [
+                                                                                                                                                                   "payment_id"
+                                                                                                                                                               ],
+                                                                                                                                               "columnsTo":  [
+                                                                                                                                                                 "id"
+                                                                                                                                                             ],
+                                                                                                                                               "onDelete":  "set null",
+                                                                                                                                               "onUpdate":  "no action"
+                                                                                                                                           }
+                                                                         },
+                                                         "compositePrimaryKeys":  {
+
+                                                                                  },
+                                                         "uniqueConstraints":  {
+
+                                                                               },
+                                                         "policies":  {
+
+                                                                      },
+                                                         "checkConstraints":  {
+                                                                                  "payment_webhook_events_status_check":  {
+                                                                                                                              "name":  "payment_webhook_events_status_check",
+                                                                                                                              "value":  "\"payment_webhook_events\".\"processing_status\" in (\u0027processed\u0027, \u0027duplicate\u0027, \u0027failed\u0027, \u0027rejected\u0027, \u0027retry\u0027, \u0027unmatched\u0027)"
+                                                                                                                          }
+                                                                              },
+                                                         "isRLSEnabled":  false
+                                                     },
+                   "public.rate_limit":  {
+                                             "name":  "rate_limit",
+                                             "schema":  "",
+                                             "columns":  {
+                                                             "id":  {
+                                                                        "name":  "id",
+                                                                        "type":  "text",
+                                                                        "primaryKey":  true,
+                                                                        "notNull":  true
+                                                                    },
+                                                             "key":  {
+                                                                         "name":  "key",
+                                                                         "type":  "text",
+                                                                         "primaryKey":  false,
+                                                                         "notNull":  true
+                                                                     },
+                                                             "count":  {
+                                                                           "name":  "count",
+                                                                           "type":  "integer",
+                                                                           "primaryKey":  false,
+                                                                           "notNull":  true
+                                                                       },
+                                                             "last_request":  {
+                                                                                  "name":  "last_request",
+                                                                                  "type":  "bigint",
+                                                                                  "primaryKey":  false,
+                                                                                  "notNull":  true
+                                                                              }
+                                                         },
+                                             "indexes":  {
+
+                                                         },
+                                             "foreignKeys":  {
+
+                                                             },
+                                             "compositePrimaryKeys":  {
+
+                                                                      },
+                                             "uniqueConstraints":  {
+                                                                       "rate_limit_key_unique":  {
+                                                                                                     "name":  "rate_limit_key_unique",
+                                                                                                     "nullsNotDistinct":  false,
+                                                                                                     "columns":  [
+                                                                                                                     "key"
+                                                                                                                 ]
+                                                                                                 }
+                                                                   },
+                                             "policies":  {
+
+                                                          },
+                                             "checkConstraints":  {
+
+                                                                  },
+                                             "isRLSEnabled":  false
+                                         },
+                   "public.session":  {
+                                          "name":  "session",
+                                          "schema":  "",
+                                          "columns":  {
+                                                          "id":  {
+                                                                     "name":  "id",
+                                                                     "type":  "text",
+                                                                     "primaryKey":  true,
+                                                                     "notNull":  true
+                                                                 },
+                                                          "expires_at":  {
+                                                                             "name":  "expires_at",
+                                                                             "type":  "timestamp with time zone",
+                                                                             "primaryKey":  false,
+                                                                             "notNull":  true
+                                                                         },
+                                                          "token":  {
+                                                                        "name":  "token",
+                                                                        "type":  "text",
+                                                                        "primaryKey":  false,
+                                                                        "notNull":  true
+                                                                    },
+                                                          "created_at":  {
+                                                                             "name":  "created_at",
+                                                                             "type":  "timestamp with time zone",
+                                                                             "primaryKey":  false,
+                                                                             "notNull":  true,
+                                                                             "default":  "now()"
+                                                                         },
+                                                          "updated_at":  {
+                                                                             "name":  "updated_at",
+                                                                             "type":  "timestamp with time zone",
+                                                                             "primaryKey":  false,
+                                                                             "notNull":  true,
+                                                                             "default":  "now()"
+                                                                         },
+                                                          "ip_address":  {
+                                                                             "name":  "ip_address",
+                                                                             "type":  "text",
+                                                                             "primaryKey":  false,
+                                                                             "notNull":  false
+                                                                         },
+                                                          "user_agent":  {
+                                                                             "name":  "user_agent",
+                                                                             "type":  "text",
+                                                                             "primaryKey":  false,
+                                                                             "notNull":  false
+                                                                         },
+                                                          "user_id":  {
+                                                                          "name":  "user_id",
+                                                                          "type":  "text",
+                                                                          "primaryKey":  false,
+                                                                          "notNull":  true
+                                                                      }
+                                                      },
+                                          "indexes":  {
+                                                          "session_user_id_idx":  {
+                                                                                      "name":  "session_user_id_idx",
+                                                                                      "columns":  [
+                                                                                                      {
+                                                                                                          "expression":  "user_id",
+                                                                                                          "isExpression":  false,
+                                                                                                          "asc":  true,
+                                                                                                          "nulls":  "last"
+                                                                                                      }
+                                                                                                  ],
+                                                                                      "isUnique":  false,
+                                                                                      "concurrently":  false,
+                                                                                      "method":  "btree",
+                                                                                      "with":  {
+
+                                                                                               }
+                                                                                  }
+                                                      },
+                                          "foreignKeys":  {
+                                                              "session_user_id_user_id_fk":  {
+                                                                                                 "name":  "session_user_id_user_id_fk",
+                                                                                                 "tableFrom":  "session",
+                                                                                                 "tableTo":  "user",
+                                                                                                 "columnsFrom":  [
+                                                                                                                     "user_id"
+                                                                                                                 ],
+                                                                                                 "columnsTo":  [
+                                                                                                                   "id"
+                                                                                                               ],
+                                                                                                 "onDelete":  "cascade",
+                                                                                                 "onUpdate":  "no action"
+                                                                                             }
+                                                          },
+                                          "compositePrimaryKeys":  {
+
+                                                                   },
+                                          "uniqueConstraints":  {
+                                                                    "session_token_unique":  {
+                                                                                                 "name":  "session_token_unique",
+                                                                                                 "nullsNotDistinct":  false,
+                                                                                                 "columns":  [
+                                                                                                                 "token"
+                                                                                                             ]
+                                                                                             }
+                                                                },
+                                          "policies":  {
+
+                                                       },
+                                          "checkConstraints":  {
+
+                                                               },
+                                          "isRLSEnabled":  false
+                                      },
+                   "public.user":  {
+                                       "name":  "user",
+                                       "schema":  "",
+                                       "columns":  {
+                                                       "id":  {
+                                                                  "name":  "id",
+                                                                  "type":  "text",
+                                                                  "primaryKey":  true,
+                                                                  "notNull":  true
+                                                              },
+                                                       "name":  {
+                                                                    "name":  "name",
+                                                                    "type":  "text",
+                                                                    "primaryKey":  false,
+                                                                    "notNull":  true
+                                                                },
+                                                       "email":  {
+                                                                     "name":  "email",
+                                                                     "type":  "text",
+                                                                     "primaryKey":  false,
+                                                                     "notNull":  true
+                                                                 },
+                                                       "email_verified":  {
+                                                                              "name":  "email_verified",
+                                                                              "type":  "boolean",
+                                                                              "primaryKey":  false,
+                                                                              "notNull":  true,
+                                                                              "default":  false
+                                                                          },
+                                                       "image":  {
+                                                                     "name":  "image",
+                                                                     "type":  "text",
+                                                                     "primaryKey":  false,
+                                                                     "notNull":  false
+                                                                 },
+                                                       "role":  {
+                                                                    "name":  "role",
+                                                                    "type":  "text",
+                                                                    "primaryKey":  false,
+                                                                    "notNull":  true,
+                                                                    "default":  "\u0027user\u0027"
+                                                                },
+                                                       "created_at":  {
+                                                                          "name":  "created_at",
+                                                                          "type":  "timestamp with time zone",
+                                                                          "primaryKey":  false,
+                                                                          "notNull":  true,
+                                                                          "default":  "now()"
+                                                                      },
+                                                       "updated_at":  {
+                                                                          "name":  "updated_at",
+                                                                          "type":  "timestamp with time zone",
+                                                                          "primaryKey":  false,
+                                                                          "notNull":  true,
+                                                                          "default":  "now()"
+                                                                      },
+                                                       "suspended_at":  {
+                                                                            "primaryKey":  false,
+                                                                            "name":  "suspended_at",
+                                                                            "notNull":  false,
+                                                                            "type":  "timestamp with time zone"
+                                                                        },
+                                                       "suspension_reason":  {
+                                                                                 "primaryKey":  false,
+                                                                                 "name":  "suspension_reason",
+                                                                                 "notNull":  false,
+                                                                                 "type":  "text"
+                                                                             }
+                                                   },
+                                       "indexes":  {
+
+                                                   },
+                                       "foreignKeys":  {
+
+                                                       },
+                                       "compositePrimaryKeys":  {
+
+                                                                },
+                                       "uniqueConstraints":  {
+                                                                 "user_email_unique":  {
+                                                                                           "name":  "user_email_unique",
+                                                                                           "nullsNotDistinct":  false,
+                                                                                           "columns":  [
+                                                                                                           "email"
+                                                                                                       ]
+                                                                                       }
+                                                             },
+                                       "policies":  {
+
+                                                    },
+                                       "checkConstraints":  {
+                                                                "user_role_check":  {
+                                                                                        "name":  "user_role_check",
+                                                                                        "value":  "\"user\".\"role\" in (\u0027user\u0027, \u0027admin\u0027)"
+                                                                                    }
+                                                            },
+                                       "isRLSEnabled":  false
+                                   },
+                   "public.verification":  {
+                                               "name":  "verification",
+                                               "schema":  "",
+                                               "columns":  {
+                                                               "id":  {
+                                                                          "name":  "id",
+                                                                          "type":  "text",
+                                                                          "primaryKey":  true,
+                                                                          "notNull":  true
+                                                                      },
+                                                               "identifier":  {
+                                                                                  "name":  "identifier",
+                                                                                  "type":  "text",
+                                                                                  "primaryKey":  false,
+                                                                                  "notNull":  true
+                                                                              },
+                                                               "value":  {
+                                                                             "name":  "value",
+                                                                             "type":  "text",
+                                                                             "primaryKey":  false,
+                                                                             "notNull":  true
+                                                                         },
+                                                               "expires_at":  {
+                                                                                  "name":  "expires_at",
+                                                                                  "type":  "timestamp with time zone",
+                                                                                  "primaryKey":  false,
+                                                                                  "notNull":  true
+                                                                              },
+                                                               "created_at":  {
+                                                                                  "name":  "created_at",
+                                                                                  "type":  "timestamp with time zone",
+                                                                                  "primaryKey":  false,
+                                                                                  "notNull":  true,
+                                                                                  "default":  "now()"
+                                                                              },
+                                                               "updated_at":  {
+                                                                                  "name":  "updated_at",
+                                                                                  "type":  "timestamp with time zone",
+                                                                                  "primaryKey":  false,
+                                                                                  "notNull":  true,
+                                                                                  "default":  "now()"
+                                                                              }
+                                                           },
+                                               "indexes":  {
+                                                               "verification_identifier_idx":  {
+                                                                                                   "name":  "verification_identifier_idx",
+                                                                                                   "columns":  [
+                                                                                                                   {
+                                                                                                                       "expression":  "identifier",
+                                                                                                                       "isExpression":  false,
+                                                                                                                       "asc":  true,
+                                                                                                                       "nulls":  "last"
+                                                                                                                   }
+                                                                                                               ],
+                                                                                                   "isUnique":  false,
+                                                                                                   "concurrently":  false,
+                                                                                                   "method":  "btree",
+                                                                                                   "with":  {
+
+                                                                                                            }
+                                                                                               }
+                                                           },
+                                               "foreignKeys":  {
+
+                                                               },
+                                               "compositePrimaryKeys":  {
+
+                                                                        },
+                                               "uniqueConstraints":  {
+
+                                                                     },
+                                               "policies":  {
+
+                                                            },
+                                               "checkConstraints":  {
+
+                                                                    },
+                                               "isRLSEnabled":  false
+                                           },
+                   "public.admin_audit_log":  {
+                                                  "policies":  {
+
+                                                               },
+                                                  "foreignKeys":  {
+                                                                      "admin_audit_log_admin_id_user_id_fk":  {
+                                                                                                                  "onDelete":  "restrict",
+                                                                                                                  "name":  "admin_audit_log_admin_id_user_id_fk",
+                                                                                                                  "columnsTo":  [
+                                                                                                                                    "id"
+                                                                                                                                ],
+                                                                                                                  "tableTo":  "user",
+                                                                                                                  "tableFrom":  "admin_audit_log",
+                                                                                                                  "columnsFrom":  [
+                                                                                                                                      "admin_id"
+                                                                                                                                  ],
+                                                                                                                  "onUpdate":  "no action"
+                                                                                                              }
+                                                                  },
+                                                  "uniqueConstraints":  {
+
+                                                                        },
+                                                  "columns":  {
+                                                                  "id":  {
+                                                                             "default":  "gen_random_uuid()",
+                                                                             "primaryKey":  true,
+                                                                             "name":  "id",
+                                                                             "notNull":  true,
+                                                                             "type":  "uuid"
+                                                                         },
+                                                                  "created_at":  {
+                                                                                     "default":  "now()",
+                                                                                     "primaryKey":  false,
+                                                                                     "name":  "created_at",
+                                                                                     "notNull":  true,
+                                                                                     "type":  "timestamp with time zone"
+                                                                                 },
+                                                                  "action":  {
+                                                                                 "primaryKey":  false,
+                                                                                 "name":  "action",
+                                                                                 "notNull":  true,
+                                                                                 "type":  "text"
+                                                                             },
+                                                                  "ip_address":  {
+                                                                                     "primaryKey":  false,
+                                                                                     "name":  "ip_address",
+                                                                                     "notNull":  false,
+                                                                                     "type":  "text"
+                                                                                 },
+                                                                  "admin_id":  {
+                                                                                   "primaryKey":  false,
+                                                                                   "name":  "admin_id",
+                                                                                   "notNull":  true,
+                                                                                   "type":  "text"
+                                                                               },
+                                                                  "reason":  {
+                                                                                 "primaryKey":  false,
+                                                                                 "name":  "reason",
+                                                                                 "notNull":  true,
+                                                                                 "type":  "text"
+                                                                             },
+                                                                  "target":  {
+                                                                                 "primaryKey":  false,
+                                                                                 "name":  "target",
+                                                                                 "notNull":  true,
+                                                                                 "type":  "text"
+                                                                             },
+                                                                  "user_agent":  {
+                                                                                     "primaryKey":  false,
+                                                                                     "name":  "user_agent",
+                                                                                     "notNull":  false,
+                                                                                     "type":  "text"
+                                                                                 }
+                                                              },
+                                                  "isRLSEnabled":  false,
+                                                  "name":  "admin_audit_log",
+                                                  "indexes":  {
+                                                                  "admin_audit_log_created_at_idx":  {
+                                                                                                         "with":  {
+
+                                                                                                                  },
+                                                                                                         "name":  "admin_audit_log_created_at_idx",
+                                                                                                         "columns":  [
+                                                                                                                         {
+                                                                                                                             "nulls":  "last",
+                                                                                                                             "asc":  true,
+                                                                                                                             "isExpression":  false,
+                                                                                                                             "expression":  "created_at"
+                                                                                                                         }
+                                                                                                                     ],
+                                                                                                         "isUnique":  false,
+                                                                                                         "concurrently":  false,
+                                                                                                         "method":  "btree"
+                                                                                                     },
+                                                                  "admin_audit_log_admin_created_idx":  {
+                                                                                                            "with":  {
+
+                                                                                                                     },
+                                                                                                            "name":  "admin_audit_log_admin_created_idx",
+                                                                                                            "columns":  [
+                                                                                                                            {
+                                                                                                                                "nulls":  "last",
+                                                                                                                                "asc":  true,
+                                                                                                                                "isExpression":  false,
+                                                                                                                                "expression":  "admin_id"
+                                                                                                                            },
+                                                                                                                            {
+                                                                                                                                "nulls":  "last",
+                                                                                                                                "asc":  true,
+                                                                                                                                "isExpression":  false,
+                                                                                                                                "expression":  "created_at"
+                                                                                                                            }
+                                                                                                                        ],
+                                                                                                            "isUnique":  false,
+                                                                                                            "concurrently":  false,
+                                                                                                            "method":  "btree"
+                                                                                                        }
+                                                              },
+                                                  "checkConstraints":  {
+                                                                           "admin_audit_log_reason_check":  {
+                                                                                                                "value":  "length(btrim(\"admin_audit_log\".\"reason\")) \u003e 0",
+                                                                                                                "name":  "admin_audit_log_reason_check"
+                                                                                                            }
+                                                                       },
+                                                  "schema":  "",
+                                                  "compositePrimaryKeys":  {
+
+                                                                           }
+                                              }
+               },
+    "enums":  {
+
+              },
+    "schemas":  {
+
+                },
+    "sequences":  {
+
+                  },
+    "roles":  {
+
+              },
+    "policies":  {
+
+                 },
+    "views":  {
+
+              },
+    "_meta":  {
+                  "columns":  {
+
+                              },
+                  "schemas":  {
+
+                              },
+                  "tables":  {
+
+                             }
+              }
+}

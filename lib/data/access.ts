@@ -20,6 +20,7 @@ export async function getOwnedDocument(id: string, ownerId: string) {
 }
 
 export async function saveDraft(ownerId: string, input: InvoiceDocument) {
+  if (await isAccountSuspended(ownerId)) return { kind: 'suspended' as const };
   const existing = await getOwnedDocument(input.id, ownerId);
   if (existing?.isPublic) return { kind: 'published' as const };
   const now = new Date();
@@ -31,6 +32,11 @@ export async function saveDraft(ownerId: string, input: InvoiceDocument) {
   }
   const [created] = await db.insert(documents).values({ id: input.id, ownerId, payload: document, status: 'Brouillon', isPublic: false }).onConflictDoNothing().returning({ id: documents.id });
   return created ? { kind: 'saved' as const, id: created.id } : { kind: 'conflict' as const };
+}
+
+export async function isAccountSuspended(ownerId: string) {
+  const [account] = await db.select({ suspendedAt: user.suspendedAt }).from(user).where(eq(user.id, ownerId)).limit(1);
+  return Boolean(account?.suspendedAt);
 }
 
 export async function deleteOwnedDocument(id: string, ownerId: string) {

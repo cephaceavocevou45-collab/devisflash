@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   getAdminWebhookEvents: vi.fn(),
   getAdminUsers: vi.fn(),
   isTermsAccepted: vi.fn(),
+  isAccountSuspended: vi.fn(),
   latestPendingIntent: vi.fn(),
   createPaymentIntent: vi.fn(),
   findPaymentIntent: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock('@/lib/data/access', () => ({
   getOwnedPaymentReceipt: mocks.getOwnedPaymentReceipt,
   getAdminOverviewData: mocks.getAdminOverviewData,
   isTermsAccepted: mocks.isTermsAccepted,
+  isAccountSuspended: mocks.isAccountSuspended,
 }));
 vi.mock('@/lib/data/payments', () => ({
   latestPendingIntent: mocks.latestPendingIntent,
@@ -82,6 +84,7 @@ beforeEach(() => {
   mocks.getAdminWebhookEvents.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 });
   mocks.getAdminUsers.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 });
   mocks.isTermsAccepted.mockResolvedValue(true);
+  mocks.isAccountSuspended.mockResolvedValue(false);
   mocks.rateLimitResponse.mockResolvedValue(null);
   mocks.configuredDocumentPrice.mockReturnValue(200);
   mocks.getPlatformMerchant.mockReturnValue({ publicKey: 'sandbox-key', privateKey: 'private', secretKey: 'secret', sandbox: true });

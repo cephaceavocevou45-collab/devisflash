@@ -35,7 +35,8 @@ function makeTransaction() {
             if (locking) state.lockCalls++;
             return state.document ? [{ ...state.document }] : [];
           }
-          if (selection === 2) return state.payments.filter((payment) => payment.status === 'success').map(({ amount }) => ({ amount }));
+          if (selection === 2) return [{ suspendedAt: null }];
+          if (selection === 3) return state.payments.filter((payment) => payment.status === 'success').map(({ amount }) => ({ amount }));
           return state.payments.filter((payment) => payment.status === 'pending').slice(-1);
         },
         orderBy() { return query; },

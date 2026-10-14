@@ -3,6 +3,8 @@ import { and, count, desc, eq, gte, ilike, lt, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { documents, documentPayments, paymentWebhookEvents, session, user } from '@/lib/db/schema';
 import { requireAdmin } from '@/lib/admin-access';
+import { isAdminEmail } from '@/lib/admin';
+import { writeAdminAudit } from '@/lib/data/admin-audit';
 
 export type AdminPaymentStatus = 'pending' | 'success' | 'failed';
 export type AdminPaymentQuery = {
@@ -93,7 +95,7 @@ export async function getAdminWebhookEvents(input: AdminWebhookQuery) {
 export type AdminUsersQuery = { page: number; pageSize: number; query?: string };
 
 export async function getAdminUsers(input: AdminUsersQuery) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const conditions = [];
   if (input.query) {
     const escaped = input.query.replace(/[\\%_]/g, '\\$&');
@@ -110,9 +112,49 @@ export async function getAdminUsers(input: AdminUsersQuery) {
       createdAt: user.createdAt,
       lastSignInAt: sql<Date | null>`(select max(${session.createdAt}) from ${session} where ${session.userId} = ${user.id})`,
       documentCount: sql<number>`(select count(*)::int from ${documents} where ${documents.ownerId} = ${user.id})`,
+      suspendedAt: user.suspendedAt,
+      suspensionReason: user.suspensionReason,
     }).from(user).where(filter).orderBy(desc(user.createdAt)).limit(input.pageSize).offset(offset),
     db.select({ value: count() }).from(user).where(filter),
   ]);
   const total = totalRows[0]?.value ?? 0;
-  return { items: rows, page: input.page, pageSize: input.pageSize, total, totalPages: Math.ceil(total / input.pageSize) };
+  return { items: rows.map((row) => ({ ...row, isAdmin: isAdminEmail(row.email), isSelf: row.id === admin.id })), page: input.page, pageSize: input.pageSize, total, totalPages: Math.ceil(total / input.pageSize) };
+}
+
+export async function setAdminUserSuspension(input: {
+  targetUserId: string;
+  suspended: boolean;
+  reason: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}) {
+  const admin = await requireAdmin();
+  const reason = input.reason.trim();
+  if (reason.length < 5 || reason.length > 1000) return { kind: 'invalid_reason' as const };
+  if (admin.id === input.targetUserId) return { kind: 'self' as const };
+
+  return db.transaction(async (tx) => {
+    const [target] = await tx.select({ id: user.id, email: user.email, suspendedAt: user.suspendedAt })
+      .from(user).where(eq(user.id, input.targetUserId)).limit(1).for('update');
+    if (!target) return { kind: 'missing' as const };
+    if (isAdminEmail(target.email)) return { kind: 'admin' as const };
+    if (Boolean(target.suspendedAt) === input.suspended) return { kind: 'unchanged' as const };
+
+    const now = new Date();
+    await tx.update(user).set({
+      suspendedAt: input.suspended ? now : null,
+      suspensionReason: input.suspended ? reason : null,
+      updatedAt: now,
+    }).where(eq(user.id, target.id));
+    if (input.suspended) await tx.delete(session).where(eq(session.userId, target.id));
+    await writeAdminAudit(tx, {
+      adminId: admin.id,
+      action: input.suspended ? 'user_suspended' : 'user_reactivated',
+      target: `user:${target.id}`,
+      reason,
+      ipAddress: input.ipAddress,
+      userAgent: input.userAgent,
+    });
+    return { kind: input.suspended ? 'suspended' as const : 'reactivated' as const };
+  });
 }

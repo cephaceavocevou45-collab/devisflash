@@ -2,7 +2,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, gte } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { documentEntitlements, documentPayments, documents, merchantPaymentAccounts } from '@/lib/db/schema';
+import { documentEntitlements, documentPayments, documents, merchantPaymentAccounts, user } from '@/lib/db/schema';
 import { calculate, type InvoiceDocument } from '@/lib/types';
 import { ownedPaymentScope } from './authz';
 
@@ -47,6 +47,8 @@ export async function createCustomerPaymentIntent(documentId: string) {
     const [row] = await tx.select({ id: documents.id, ownerId: documents.ownerId, payload: documents.payload, status: documents.status, isPublic: documents.isPublic })
       .from(documents).where(and(eq(documents.id, documentId), eq(documents.isPublic, true))).limit(1).for('update');
     if (!row) return { kind: 'missing' as const };
+    const [owner] = await tx.select({ suspendedAt: user.suspendedAt }).from(user).where(eq(user.id, row.ownerId)).limit(1);
+    if (owner?.suspendedAt) return { kind: 'suspended' as const };
     const invoice = row.payload as InvoiceDocument;
     if (invoice.type === 'Reçu' || (invoice.type === 'Devis' && row.status !== 'Approuvé')) return { kind: 'closed' as const };
     if (row.status === 'Payé') return { kind: 'paid' as const };

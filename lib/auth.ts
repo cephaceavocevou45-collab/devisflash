@@ -1,5 +1,7 @@
 import 'server-only';
 import { betterAuth } from 'better-auth';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { sql } from 'drizzle-orm';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { db } from '@/lib/db';
 import { account, rateLimit, session, user, verification } from '@/lib/db/schema';
@@ -19,6 +21,19 @@ export const auth = betterAuth({
     schema: { user, session, account, verification, rateLimit },
   }),
   rateLimit: authRateLimitConfig,
+  hooks: {
+    before: createAuthMiddleware(async (context) => {
+      if (context.path !== '/sign-in/email') return;
+      const candidate = context.body?.email;
+      if (typeof candidate !== 'string') return;
+      const normalizedEmail = candidate.trim().toLowerCase();
+      const [account] = await db.select({ suspendedAt: user.suspendedAt }).from(user)
+        .where(sql`lower(trim(${user.email})) = ${normalizedEmail}`).limit(1);
+      if (account?.suspendedAt) {
+        throw new APIError('FORBIDDEN', { message: 'Votre compte DEVISFLASH est suspendu. Contactez l’administration pour obtenir de l’aide.' });
+      }
+    }),
+  },
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
