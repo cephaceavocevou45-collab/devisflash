@@ -31,7 +31,10 @@ test('création → paiement sandbox simulé → téléchargement PDF', async ({
   await page.getByRole('button', { name: 'Continuer' }).click();
   await page.getByRole('button', { name: 'Continuer' }).click();
   await expect(page.getByText('Toute personne disposant du lien peut consulter ce document.')).toBeVisible();
-  await page.locator('.df-accept-terms').click({ position: { x: 7, y: 8 }, force: true });
+  const termsResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/legal/acceptance' && response.request().method() === 'POST');
+  await page.locator('.df-accept-terms').click();
+  await expect(page.locator('.df-accept-terms input[type="checkbox"]')).toBeChecked();
+  expect((await termsResponse).ok()).toBe(true);
   await expect(page.getByRole('button', { name: 'Payer pour débloquer' })).toBeEnabled();
   await page.getByRole('button', { name: 'Payer pour débloquer' }).click();
   await page.getByRole('button', { name: 'Payer avec KKiaPay' }).click();

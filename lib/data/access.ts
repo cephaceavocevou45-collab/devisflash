@@ -1,9 +1,11 @@
 import 'server-only';
-import { and, count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { documents, documentEntitlements, documentPayments, legalAcceptances, merchantPaymentAccounts, session, user } from '@/lib/db/schema';
 import type { InvoiceDocument } from '@/lib/types';
 import { requireAdmin } from '@/lib/admin-access';
+import { getAdminPeriodStarts } from '@/lib/admin-periods';
+import { calculatePaymentSuccessRate } from '@/lib/admin-metrics';
 import { makeDraftPayload, ownedDocumentScope } from './authz';
 
 export type AppUser = { id: string; email: string; name: string; emailVerified: boolean };
@@ -59,7 +61,10 @@ export async function getOwnedPaymentReceipt(paymentId: string, ownerId: string)
 
 export async function getAdminOverviewData() {
   await requireAdmin();
-  const [recentDocs, allUsers, totalUsers, totalDocuments, pendingDocuments, paidDocuments, sessions] = await Promise.all([
+  const now = new Date();
+  const periods = getAdminPeriodStarts(now);
+  const stalePendingBefore = new Date(now.getTime() - 30 * 60 * 1000);
+  const [recentDocs, allUsers, totalUsers, totalDocuments, pendingDocuments, paidDocuments, sessions, metrics] = await Promise.all([
     db.select({ id: documents.id, ownerId: documents.ownerId, payload: documents.payload, status: documents.status, isPublic: documents.isPublic, updatedAt: documents.updatedAt, ownerEmail: user.email }).from(documents).leftJoin(user, eq(documents.ownerId, user.id)).orderBy(desc(documents.updatedAt)).limit(100),
     db.select({ id: user.id, email: user.email, createdAt: user.createdAt }).from(user).orderBy(desc(user.createdAt)).limit(1000),
     db.select({ value: count() }).from(user),
@@ -67,6 +72,7 @@ export async function getAdminOverviewData() {
     db.select({ value: count() }).from(documents).where(eq(documents.status, 'En attente')),
     db.select({ value: count() }).from(documents).where(eq(documents.status, 'Payé')),
     db.select({ userId: session.userId, createdAt: session.createdAt }).from(session).orderBy(desc(session.createdAt)).limit(1000),
+    loadAdminMetrics(periods, now, stalePendingBefore),
   ]);
   const lastSignIn = new Map<string, Date>();
   for (const item of sessions) if (!lastSignIn.has(item.userId)) lastSignIn.set(item.userId, item.createdAt);
@@ -76,8 +82,55 @@ export async function getAdminOverviewData() {
   });
   return {
     stats: { users: totalUsers[0]?.value || 0, documents: totalDocuments[0]?.value || 0, pending: pendingDocuments[0]?.value || 0, paid: paidDocuments[0]?.value || 0 },
+    metrics,
     recentUsers: allUsers.slice(0, 8).map((item) => ({ id: item.id, email: item.email, createdAt: item.createdAt.toISOString(), lastSignInAt: lastSignIn.get(item.id)?.toISOString() || null })),
     recentDocuments,
+  };
+}
+
+async function loadAdminMetrics(periods: ReturnType<typeof getAdminPeriodStarts>, now: Date, stalePendingBefore: Date) {
+  const [payments, createdDocuments, unlockedDocuments, newAccounts] = await Promise.all([
+    db.select({
+      dayRevenue: sql<string>`coalesce(sum(${documentPayments.amount}) filter (where ${documentPayments.status} = 'success' and ${documentPayments.performedAt} >= ${periods.day} and ${documentPayments.performedAt} <= ${now}), 0)`,
+      weekRevenue: sql<string>`coalesce(sum(${documentPayments.amount}) filter (where ${documentPayments.status} = 'success' and ${documentPayments.performedAt} >= ${periods.week} and ${documentPayments.performedAt} <= ${now}), 0)`,
+      monthRevenue: sql<string>`coalesce(sum(${documentPayments.amount}) filter (where ${documentPayments.status} = 'success' and ${documentPayments.performedAt} >= ${periods.month} and ${documentPayments.performedAt} <= ${now}), 0)`,
+      succeeded: sql<string>`count(*) filter (where ${documentPayments.status} = 'success' and ${documentPayments.createdAt} >= ${periods.month} and ${documentPayments.createdAt} <= ${now})`,
+      failed: sql<string>`count(*) filter (where ${documentPayments.status} = 'failed' and ${documentPayments.createdAt} >= ${periods.month} and ${documentPayments.createdAt} <= ${now})`,
+      stalePending: sql<string>`count(*) filter (where ${documentPayments.status} = 'pending' and ${documentPayments.createdAt} >= ${periods.month} and ${documentPayments.createdAt} <= ${stalePendingBefore})`,
+    }).from(documentPayments).where(eq(documentPayments.kind, 'creator_unlock')),
+    db.select({
+      day: sql<string>`count(*) filter (where ${documents.createdAt} >= ${periods.day} and ${documents.createdAt} <= ${now})`,
+      week: sql<string>`count(*) filter (where ${documents.createdAt} >= ${periods.week} and ${documents.createdAt} <= ${now})`,
+      month: sql<string>`count(*) filter (where ${documents.createdAt} >= ${periods.month} and ${documents.createdAt} <= ${now})`,
+    }).from(documents),
+    db.select({
+      day: sql<string>`count(*) filter (where ${documentEntitlements.unlockedAt} >= ${periods.day} and ${documentEntitlements.unlockedAt} <= ${now})`,
+      week: sql<string>`count(*) filter (where ${documentEntitlements.unlockedAt} >= ${periods.week} and ${documentEntitlements.unlockedAt} <= ${now})`,
+      month: sql<string>`count(*) filter (where ${documentEntitlements.unlockedAt} >= ${periods.month} and ${documentEntitlements.unlockedAt} <= ${now})`,
+    }).from(documentEntitlements),
+    db.select({
+      day: sql<string>`count(*) filter (where ${user.createdAt} >= ${periods.day} and ${user.createdAt} <= ${now})`,
+      week: sql<string>`count(*) filter (where ${user.createdAt} >= ${periods.week} and ${user.createdAt} <= ${now})`,
+      month: sql<string>`count(*) filter (where ${user.createdAt} >= ${periods.month} and ${user.createdAt} <= ${now})`,
+    }).from(user),
+  ]);
+  const paymentCounts = payments[0];
+  const succeeded = Number(paymentCounts?.succeeded ?? 0);
+  const failed = Number(paymentCounts?.failed ?? 0);
+  const stalePending = Number(paymentCounts?.stalePending ?? 0);
+  const period = (revenue: string | number | undefined, created: string | number | undefined, unlocked: string | number | undefined, users: string | number | undefined) => ({
+    revenueXof: Number(revenue ?? 0),
+    documentsCreated: Number(created ?? 0),
+    documentsUnlocked: Number(unlocked ?? 0),
+    newUsers: Number(users ?? 0),
+  });
+  return {
+    periods: {
+      day: period(paymentCounts?.dayRevenue, createdDocuments[0]?.day, unlockedDocuments[0]?.day, newAccounts[0]?.day),
+      week: period(paymentCounts?.weekRevenue, createdDocuments[0]?.week, unlockedDocuments[0]?.week, newAccounts[0]?.week),
+      month: period(paymentCounts?.monthRevenue, createdDocuments[0]?.month, unlockedDocuments[0]?.month, newAccounts[0]?.month),
+    },
+    paymentSuccess: { succeeded, failed, stalePending, ratePercent: calculatePaymentSuccessRate(succeeded, failed, stalePending) },
   };
 }
 
