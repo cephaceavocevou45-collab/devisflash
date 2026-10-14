@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   getAdminOverviewData: vi.fn(),
   getAdminPayments: vi.fn(),
   getAdminWebhookEvents: vi.fn(),
+  getAdminUsers: vi.fn(),
   isTermsAccepted: vi.fn(),
   latestPendingIntent: vi.fn(),
   createPaymentIntent: vi.fn(),
@@ -42,7 +43,7 @@ vi.mock('@/lib/data/payments', () => ({
   findPaymentIntent: mocks.findPaymentIntent,
   settlePayment: mocks.settlePayment,
 }));
-vi.mock('@/lib/data/admin', () => ({ getAdminPayments: mocks.getAdminPayments, getAdminWebhookEvents: mocks.getAdminWebhookEvents }));
+vi.mock('@/lib/data/admin', () => ({ getAdminPayments: mocks.getAdminPayments, getAdminWebhookEvents: mocks.getAdminWebhookEvents, getAdminUsers: mocks.getAdminUsers }));
 vi.mock('@/lib/rate-limit', () => ({ rateLimitResponse: mocks.rateLimitResponse }));
 vi.mock('@/lib/payments', () => ({
   configuredDocumentPrice: mocks.configuredDocumentPrice,
@@ -55,6 +56,7 @@ import { POST as saveDocument, DELETE as removeDocument } from '@/app/api/docume
 import { GET as getAdminOverview } from '@/app/api/admin/overview/route';
 import { GET as getAdminPayments } from '@/app/api/admin/payments/route';
 import { GET as getAdminWebhooks } from '@/app/api/admin/webhooks/route';
+import { GET as getAdminUsers } from '@/app/api/admin/users/route';
 import { GET as getEntitlement } from '@/app/api/documents/[id]/entitlement/route';
 import { POST as startUnlock, PUT as confirmUnlock } from '@/app/api/payments/unlock/route';
 
@@ -78,6 +80,7 @@ beforeEach(() => {
   mocks.getAdminOverviewData.mockResolvedValue({ stats: { users: 1, documents: 0, pending: 0, paid: 0 }, recentUsers: [], recentDocuments: [] });
   mocks.getAdminPayments.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 });
   mocks.getAdminWebhookEvents.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 });
+  mocks.getAdminUsers.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 });
   mocks.isTermsAccepted.mockResolvedValue(true);
   mocks.rateLimitResponse.mockResolvedValue(null);
   mocks.configuredDocumentPrice.mockReturnValue(200);
@@ -207,6 +210,24 @@ describe('API tenant authorization', () => {
     expect(invalidStatus.status).toBe(400);
     expect(invalidRange.status).toBe(400);
     expect(mocks.getAdminWebhookEvents).not.toHaveBeenCalled();
+  });
+
+  it('la recherche utilisateurs admin est protégée et exécutée côté serveur avec pagination', async () => {
+    const denied = await getAdminUsers(new Request('http://local/api/admin/users'));
+    expect(denied.status).toBe(401);
+    mocks.getAuthSession.mockResolvedValue({ user: { ...ownerA, email: 'admin@example.test' } });
+    const response = await getAdminUsers(new Request('http://local/api/admin/users?page=2&pageSize=10&q=macevo'));
+    expect(response.status).toBe(200);
+    expect(mocks.getAdminUsers).toHaveBeenCalledWith({ page: 2, pageSize: 10, query: 'macevo' });
+  });
+
+  it('la recherche utilisateurs rejette les requêtes et tailles hors limites', async () => {
+    mocks.getAuthSession.mockResolvedValue({ user: { ...ownerA, email: 'admin@example.test' } });
+    const tooLong = await getAdminUsers(new Request(`http://local/api/admin/users?q=${'x'.repeat(101)}`));
+    const oversized = await getAdminUsers(new Request('http://local/api/admin/users?pageSize=100'));
+    expect(tooLong.status).toBe(400);
+    expect(oversized.status).toBe(400);
+    expect(mocks.getAdminUsers).not.toHaveBeenCalled();
   });
 
   it('l’entitlement expose les détails du propriétaire courant via la DAL', async () => {

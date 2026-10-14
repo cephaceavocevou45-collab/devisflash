@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, count, desc, eq, gte, ilike, lt, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { documents, documentPayments, paymentWebhookEvents, user } from '@/lib/db/schema';
+import { documents, documentPayments, paymentWebhookEvents, session, user } from '@/lib/db/schema';
 import { requireAdmin } from '@/lib/admin-access';
 
 export type AdminPaymentStatus = 'pending' | 'success' | 'failed';
@@ -85,6 +85,33 @@ export async function getAdminWebhookEvents(input: AdminWebhookQuery) {
     }).from(paymentWebhookEvents).where(filter)
       .orderBy(desc(paymentWebhookEvents.receivedAt)).limit(input.pageSize).offset(offset),
     db.select({ value: count() }).from(paymentWebhookEvents).where(filter),
+  ]);
+  const total = totalRows[0]?.value ?? 0;
+  return { items: rows, page: input.page, pageSize: input.pageSize, total, totalPages: Math.ceil(total / input.pageSize) };
+}
+
+export type AdminUsersQuery = { page: number; pageSize: number; query?: string };
+
+export async function getAdminUsers(input: AdminUsersQuery) {
+  await requireAdmin();
+  const conditions = [];
+  if (input.query) {
+    const escaped = input.query.replace(/[\\%_]/g, '\\$&');
+    const pattern = `%${escaped}%`;
+    conditions.push(or(ilike(user.email, pattern), ilike(user.name, pattern))!);
+  }
+  const filter = conditions.length ? and(...conditions) : undefined;
+  const offset = (input.page - 1) * input.pageSize;
+  const [rows, totalRows] = await Promise.all([
+    db.select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      createdAt: user.createdAt,
+      lastSignInAt: sql<Date | null>`(select max(${session.createdAt}) from ${session} where ${session.userId} = ${user.id})`,
+      documentCount: sql<number>`(select count(*)::int from ${documents} where ${documents.ownerId} = ${user.id})`,
+    }).from(user).where(filter).orderBy(desc(user.createdAt)).limit(input.pageSize).offset(offset),
+    db.select({ value: count() }).from(user).where(filter),
   ]);
   const total = totalRows[0]?.value ?? 0;
   return { items: rows, page: input.page, pageSize: input.pageSize, total, totalPages: Math.ceil(total / input.pageSize) };
