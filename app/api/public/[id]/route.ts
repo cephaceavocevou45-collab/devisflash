@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getPublicDocument, getSuccessfulCustomerReceipts, approvePublicQuote } from '@/lib/data/access';
 import { rateLimitResponse } from '@/lib/rate-limit';
 import type { InvoiceDocument } from '@/lib/types';
+import { sameOriginError } from '@/lib/security/origin';
 
 export const runtime = 'nodejs';
 
@@ -24,6 +25,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const originError = sameOriginError(request);
+  if (originError) return originError;
   const limited = await rateLimitResponse(request, 'public-quote-approval', 8);
   if (limited) return limited;
   const { id } = await params;

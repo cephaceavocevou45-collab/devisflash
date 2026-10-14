@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/rate-limit', () => ({ rateLimitResponse: mocks.rateLimitResponse }));
+vi.mock('@/lib/security/origin', () => ({ sameOriginError: vi.fn(() => null) }));
 vi.mock('@/lib/data/access', () => ({
   getPublicDocument: mocks.getPublicDocument,
   getSuccessfulCustomerReceipts: mocks.getSuccessfulCustomerReceipts,

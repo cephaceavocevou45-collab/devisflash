@@ -4,10 +4,13 @@ import { getPublicDocument } from '@/lib/data/access';
 import { createCustomerPaymentIntent, findPaymentIntent, getOwnedMerchantKeys, settlePayment } from '@/lib/data/payments';
 import { rateLimitResponse } from '@/lib/rate-limit';
 import { isAccountSuspended } from '@/lib/data/access';
+import { sameOriginError } from '@/lib/security/origin';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const originError = sameOriginError(request);
+  if (originError) return originError;
   const limited = await rateLimitResponse(request, 'customer-payment-intent', 5);
   if (limited) return limited;
   const { id } = await params;
@@ -29,6 +32,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 }
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const originError = sameOriginError(request);
+  if (originError) return originError;
   const limited = await rateLimitResponse(request, 'customer-payment-confirm', 10);
   if (limited) return limited;
   const { id } = await params;

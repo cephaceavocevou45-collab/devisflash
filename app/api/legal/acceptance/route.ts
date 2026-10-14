@@ -3,6 +3,7 @@ import { getAuthSession } from '@/lib/auth-session';
 import { isTermsAccepted, recordTermsAcceptance } from '@/lib/data/access';
 import { TERMS_VERSION } from '@/lib/legal';
 import { sameOriginError } from '@/lib/security/origin';
+import { rateLimitResponse } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -16,6 +17,8 @@ export async function GET() {
 export async function POST(request: Request) {
   const originError = sameOriginError(request);
   if (originError) return originError;
+  const limited = await rateLimitResponse(request, 'legal-acceptance', 10);
+  if (limited) return limited;
   const session = await getAuthSession();
   if (!session?.user) return NextResponse.json({ error: 'Connexion requise.' }, { status: 401 });
   const body = await request.json().catch(() => ({}));

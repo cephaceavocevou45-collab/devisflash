@@ -1,0 +1,14 @@
+services:
+  postgres-integration:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: devisflash_test
+      POSTGRES_USER: devisflash_test
+      POSTGRES_PASSWORD: integration_only_password
+    ports:
+      - "55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devisflash_test -d devisflash_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20

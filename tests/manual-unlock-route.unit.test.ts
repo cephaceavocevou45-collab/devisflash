@@ -64,4 +64,13 @@ describe('manual KKiaPay unlock route', () => {
     expect(response.status).toBe(403);
     expect(mocks.requireAdmin).not.toHaveBeenCalled();
   });
+
+  it('rejects a non-admin before looking up or unlocking a payment', async () => {
+    mocks.requireAdmin.mockRejectedValue(new Error('denied'));
+    mocks.adminApiErrorResponse.mockReturnValue(Response.json({ error: 'Accès refusé.' }, { status: 401 }));
+    const response = await POST(request({ paymentId: 'payment-1', transactionId: 'txn-1', reason: 'Vérification manuelle après confirmation client.' }));
+    expect(response.status).toBe(401);
+    expect(mocks.getAdminUnlockIntent).not.toHaveBeenCalled();
+    expect(mocks.manuallyUnlockPayment).not.toHaveBeenCalled();
+  });
 });

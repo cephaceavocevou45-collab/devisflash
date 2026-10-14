@@ -156,3 +156,17 @@ npm run build
 ```
 
 Les tests unitaires couvrent les calculs, l’isolation entre utilisateurs, l’accès admin et l’impossibilité de forcer un statut. Le scénario Playwright simule KKiaPay Sandbox et ne nécessite pas de compte marchand réel.
+
+## Suite d'integration PostgreSQL reelle
+
+Cette suite utilise `pg` directement (aucun mock) et applique les migrations Drizzle au schema `public`. Par securite, le lanceur refuse toute cible dont le nom de base n'est pas exactement `devisflash_test` ou dont l'hote n'est pas local. Chaque lancement recree le schema public de cette base : utilisez exclusivement le conteneur jetable ci-dessous, jamais une base de developpement ou de production.
+
+```powershell
+docker compose -f compose.integration.yml up -d --wait
+$env:DATABASE_URL_TEST = 'postgresql://devisflash_test:integration_only_password@127.0.0.1:55432/devisflash_test'
+npm run test:integration
+docker compose -f compose.integration.yml down
+Remove-Item Env:DATABASE_URL_TEST
+```
+
+Le mot de passe Compose est factice et reserve au conteneur d'integration. La suite verifie les migrations et l'isolation proprietaire, l'unicite d'un identifiant KKiaPay, le trigger d'immutabilite de `admin_audit_log`, l'atomicite de l'ecriture audit/deblocage (y compris rollback) et la revocation des sessions dans une suspension. Elle ne contacte aucun fournisseur de paiement. `npm run verify` reste la suite locale rapide; `npm run test:integration` requiert Docker et le service PostgreSQL actif.

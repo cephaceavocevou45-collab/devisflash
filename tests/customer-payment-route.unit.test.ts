@@ -5,10 +5,11 @@ const mocks = vi.hoisted(() => ({
   createCustomerPaymentIntent: vi.fn(),
   getOwnedMerchantKeys: vi.fn(),
   decryptMerchantKeys: vi.fn(),
+  sameOriginError: vi.fn(),
 }));
 
 vi.mock('@/lib/rate-limit', () => ({ rateLimitResponse: mocks.rateLimitResponse }));
-vi.mock('@/lib/data/access', () => ({ getPublicDocument: vi.fn() }));
+vi.mock('@/lib/data/access', () => ({ getPublicDocument: vi.fn(), isAccountSuspended: vi.fn().mockResolvedValue(false) }));
 vi.mock('@/lib/data/payments', () => ({
   createCustomerPaymentIntent: mocks.createCustomerPaymentIntent,
   findPaymentIntent: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock('@/lib/data/payments', () => ({
   settlePayment: vi.fn(),
 }));
 vi.mock('@/lib/payments', () => ({ decryptMerchantKeys: mocks.decryptMerchantKeys, verifyKkiapay: vi.fn() }));
+vi.mock('@/lib/security/origin', () => ({ sameOriginError: mocks.sameOriginError }));
 
 import { POST } from '@/app/api/public/[id]/payments/route';
 
@@ -28,13 +30,14 @@ beforeEach(() => {
   mocks.createCustomerPaymentIntent.mockResolvedValue({ kind: 'ready', intent, document: { ownerId: 'owner-a' }, due: 1200 });
   mocks.getOwnedMerchantKeys.mockResolvedValue({ encryptedKeys: 'cipher', sandbox: true });
   mocks.decryptMerchantKeys.mockReturnValue({ publicKey: 'public-sandbox', sandbox: true });
+  mocks.sameOriginError.mockReturnValue(null);
 });
 
 describe('public customer payment amount policy', () => {
   it.each([0, -1, 550.5, 5000])('ignores client-supplied amount %s and asks the server for a full-balance intent', async (amount) => {
     const response = await POST(new Request(`https://devisflash.example/api/public/${documentId}/payments`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: 'https://devisflash.example' },
       body: JSON.stringify({ amount }),
     }), { params: Promise.resolve({ id: documentId }) });
     const body = await response.json();
@@ -47,7 +50,7 @@ describe('public customer payment amount policy', () => {
 
   it('returns a conflict without creating a payment when the document is paid', async () => {
     mocks.createCustomerPaymentIntent.mockResolvedValue({ kind: 'paid' });
-    const response = await POST(new Request(`https://devisflash.example/api/public/${documentId}/payments`, { method: 'POST', body: '{}' }), { params: Promise.resolve({ id: documentId }) });
+    const response = await POST(new Request(`https://devisflash.example/api/public/${documentId}/payments`, { method: 'POST', headers: { origin: 'https://devisflash.example' }, body: '{}' }), { params: Promise.resolve({ id: documentId }) });
     expect(response.status).toBe(409);
     expect(mocks.getOwnedMerchantKeys).not.toHaveBeenCalled();
   });
