@@ -30,6 +30,7 @@ test('création → paiement sandbox simulé → téléchargement PDF', async ({
   await page.getByLabel('Prix unitaire FCFA').fill('25000');
   await page.getByRole('button', { name: 'Continuer' }).click();
   await page.getByRole('button', { name: 'Continuer' }).click();
+  await expect(page.getByText('Toute personne disposant du lien peut consulter ce document.')).toBeVisible();
   await page.locator('.df-accept-terms').click({ position: { x: 7, y: 8 }, force: true });
   await expect(page.getByRole('button', { name: 'Payer pour débloquer' })).toBeEnabled();
   await page.getByRole('button', { name: 'Payer pour débloquer' }).click();
@@ -39,6 +40,8 @@ test('création → paiement sandbox simulé → téléchargement PDF', async ({
   await page.getByRole('button', { name: 'Télécharger le PDF' }).first().click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/Devis-.*\.pdf/i);
+  await page.goto('/confidentialite');
+  await expect(page.getByText('Toute personne disposant du lien peut consulter ce document.', { exact: false })).toBeVisible();
 });
 
 test('contrôle mobile 360 px : aperçu visible, cibles tactiles et aucune largeur excédentaire', async ({ page }) => {

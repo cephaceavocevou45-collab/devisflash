@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { LegalPage, LegalSection } from '@/components/LegalPage';
+import { PUBLIC_LINK_DISCLOSURE } from '@/lib/public-sharing';
 export const metadata: Metadata = { title: 'Politique de confidentialité — DEVISFLASH' };
 export default function ConfidentialitePage() { return <LegalPage title="Politique de confidentialité">
   <LegalSection title="1. Responsable du traitement"><p>Le responsable est <b>AVOCEVOU M. Cephace</b>, joignable à <a href="mailto:cephacemacevo@gmail.com">cephacemacevo@gmail.com</a> ou au +229 01 57 17 96 83. Adresse : [adresse à compléter]. Délégué ou contact vie privée : [coordonnées à compléter, si désigné].</p></LegalSection>
@@ -9,4 +10,5 @@ export default function ConfidentialitePage() { return <LegalPage title="Politiq
   <LegalSection title="5. Durée de conservation"><p>Compte et documents : pendant la durée du compte, puis [durée à compléter]. Journaux de paiement et preuves : [durée légale ou opérationnelle à compléter]. Demandes de support : [durée à compléter]. Une obligation légale ou un litige peut justifier une conservation plus longue.</p></LegalSection>
   <LegalSection title="6. Droits et demandes"><p>Vous pouvez demander l’accès, la rectification, l’effacement ou la limitation de vos données, et vous opposer à certains traitements, sous réserve des règles applicables. Écrivez à <a href="mailto:cephacemacevo@gmail.com">cephacemacevo@gmail.com</a>. Vous pouvez également saisir l’<a href="https://apdp.bj/" target="_blank" rel="noreferrer">Autorité de Protection des Données à caractère Personnel du Bénin (APDP)</a>, selon ses procédures officielles.</p></LegalSection>
   <LegalSection title="7. Sécurité et cookies"><p>Des mesures techniques et organisationnelles raisonnables protègent les données. Aucun système ne garantit une sécurité absolue. Les cookies strictement nécessaires au fonctionnement peuvent être utilisés ; les outils de mesure ou de suivi non essentiels ne seront activés qu’après information et recueil du consentement requis. Liste des cookies et durées : [à compléter si applicable].</p></LegalSection>
+<LegalSection title="8. Documents accessibles par lien public"><p>{PUBLIC_LINK_DISCLOSURE}</p><p>Le créateur doit transmettre le lien uniquement aux destinataires prévus et limiter le partage de données sensibles.</p></LegalSection>
 </LegalPage>; }
