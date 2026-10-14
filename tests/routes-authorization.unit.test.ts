@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   getOwnedPaymentReceipt: vi.fn(),
   getAdminOverviewData: vi.fn(),
   isTermsAccepted: vi.fn(),
-  hasAdminAccess: vi.fn(),
   latestPendingIntent: vi.fn(),
   createPaymentIntent: vi.fn(),
   findPaymentIntent: vi.fn(),
@@ -23,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/auth-session', () => ({ getAuthSession: mocks.getAuthSession }));
+vi.mock('@/lib/admin', () => ({ isAdminEmail: (email: string | null | undefined) => Boolean(email && (process.env.ADMIN_EMAILS || '').split(',').some((candidate) => candidate.trim().toLowerCase() === email.trim().toLowerCase())) }));
 vi.mock('@/lib/db', () => ({ db: {} }));
 vi.mock('@/lib/data/access', () => ({
   getOwnedDocument: mocks.getOwnedDocument,
@@ -33,7 +33,6 @@ vi.mock('@/lib/data/access', () => ({
   getOwnedPaymentReceipt: mocks.getOwnedPaymentReceipt,
   getAdminOverviewData: mocks.getAdminOverviewData,
   isTermsAccepted: mocks.isTermsAccepted,
-  hasAdminAccess: mocks.hasAdminAccess,
 }));
 vi.mock('@/lib/data/payments', () => ({
   latestPendingIntent: mocks.latestPendingIntent,
@@ -63,6 +62,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv('DATABASE_URL', 'postgresql://test.invalid/db');
   vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'http://local');
+  vi.stubEnv('ADMIN_EMAILS', 'Admin@Example.test');
   mocks.getAuthSession.mockResolvedValue({ user: ownerA });
   mocks.getOwnedDocument.mockResolvedValue(null);
   mocks.saveDraft.mockResolvedValue({ kind: 'conflict' });
@@ -72,7 +72,6 @@ beforeEach(() => {
   mocks.getOwnedPaymentReceipt.mockResolvedValue('DF-RECEIPT');
   mocks.getAdminOverviewData.mockResolvedValue({ stats: { users: 1, documents: 0, pending: 0, paid: 0 }, recentUsers: [], recentDocuments: [] });
   mocks.isTermsAccepted.mockResolvedValue(true);
-  mocks.hasAdminAccess.mockReturnValue(false);
   mocks.rateLimitResponse.mockResolvedValue(null);
   mocks.configuredDocumentPrice.mockReturnValue(200);
   mocks.getPlatformMerchant.mockReturnValue({ publicKey: 'sandbox-key', privateKey: 'private', secretKey: 'secret', sandbox: true });
@@ -110,17 +109,35 @@ describe('API tenant authorization', () => {
   });
 
   it('un non-admin ne peut pas appeler la route admin', async () => {
-    const response = await getAdminOverview();
-    expect(response.status).toBe(403);
+    const response = await getAdminOverview(new Request('http://local/api/admin/overview'));
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: 'Accès réservé à l’administration.' });
   });
 
-  it('l’aperçu admin autorisé charge ses données par la DAL', async () => {
-    mocks.hasAdminAccess.mockReturnValue(true);
-    const response = await getAdminOverview();
+  it('l’aperçu admin autorisé charge ses données par la DAL avec e-mail normalisé', async () => {
+    mocks.getAuthSession.mockResolvedValue({ user: { ...ownerA, email: ' admin@example.test ' } });
+    const response = await getAdminOverview(new Request('http://local/api/admin/overview'));
     expect(response.status).toBe(200);
     expect(mocks.getAdminOverviewData).toHaveBeenCalledOnce();
   });
 
+  it('un admin non vérifié et un utilisateur non connecté reçoivent la même réponse', async () => {
+    mocks.getAuthSession.mockResolvedValue({ user: { ...ownerA, email: 'admin@example.test', emailVerified: false } });
+    const unverified = await getAdminOverview(new Request('http://local/api/admin/overview'));
+    mocks.getAuthSession.mockResolvedValue(null);
+    const anonymous = await getAdminOverview(new Request('http://local/api/admin/overview'));
+    expect(unverified.status).toBe(401);
+    expect(anonymous.status).toBe(401);
+    expect(await unverified.json()).toEqual(await anonymous.json());
+  });
+
+  it('la route admin applique le rate limiting partagé', async () => {
+    mocks.rateLimitResponse.mockResolvedValueOnce(new Response('rate limited', { status: 429 }));
+    const result = await getAdminOverview(new Request('http://local/api/admin/overview'));
+    expect(result.status).toBe(429);
+    expect(mocks.rateLimitResponse).toHaveBeenCalledWith(expect.any(Request), 'admin-api', 60, 60);
+    expect(mocks.getAuthSession).not.toHaveBeenCalled();
+  });
   it('l’entitlement expose les détails du propriétaire courant via la DAL', async () => {
     mocks.hasDocumentEntitlement.mockResolvedValue({ paymentId: 'payment-A' });
     const response = await getEntitlement(new Request(`http://local/api/documents/${documentA}/entitlement`), { params: Promise.resolve({ id: documentA }) });

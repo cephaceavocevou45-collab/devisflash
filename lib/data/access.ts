@@ -3,7 +3,7 @@ import { and, count, desc, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { documents, documentEntitlements, documentPayments, legalAcceptances, merchantPaymentAccounts, session, user } from '@/lib/db/schema';
 import type { InvoiceDocument } from '@/lib/types';
-import { isAdminEmail } from '@/lib/auth-session';
+import { requireAdmin } from '@/lib/admin-access';
 import { makeDraftPayload, ownedDocumentScope } from './authz';
 
 export type AppUser = { id: string; email: string; name: string; emailVerified: boolean };
@@ -58,6 +58,7 @@ export async function getOwnedPaymentReceipt(paymentId: string, ownerId: string)
 }
 
 export async function getAdminOverviewData() {
+  await requireAdmin();
   const [recentDocs, allUsers, totalUsers, totalDocuments, pendingDocuments, paidDocuments, sessions] = await Promise.all([
     db.select({ id: documents.id, ownerId: documents.ownerId, payload: documents.payload, status: documents.status, isPublic: documents.isPublic, updatedAt: documents.updatedAt, ownerEmail: user.email }).from(documents).leftJoin(user, eq(documents.ownerId, user.id)).orderBy(desc(documents.updatedAt)).limit(100),
     db.select({ id: user.id, email: user.email, createdAt: user.createdAt }).from(user).orderBy(desc(user.createdAt)).limit(1000),
@@ -120,8 +121,4 @@ export async function approvePublicQuote(id: string) {
   const [updated] = await db.update(documents).set({ payload, status: 'Approuvé', updatedAt: new Date() })
     .where(and(eq(documents.id, id), eq(documents.isPublic, true), eq(documents.status, 'En attente'))).returning({ id: documents.id });
   return Boolean(updated);
-}
-
-export function hasAdminAccess(user: AppUser | null | undefined) {
-  return Boolean(user?.emailVerified && isAdminEmail(user.email));
 }

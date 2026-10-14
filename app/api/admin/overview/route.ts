@@ -1,15 +1,17 @@
 import { NextResponse } from 'next/server';
-import { getAuthSession } from '@/lib/auth-session';
-import { getAdminOverviewData, hasAdminAccess } from '@/lib/data/access';
+import { adminApiErrorResponse, requireAdmin } from '@/lib/admin-access';
+import { getAdminOverviewData } from '@/lib/data/access';
 
 export const runtime = 'nodejs';
 
-export async function GET() {
-  const current = await getAuthSession();
-  if (!current?.user) return NextResponse.json({ error: 'Connectez-vous pour continuer.' }, { status: 401 });
-  if (!hasAdminAccess(current.user)) return NextResponse.json({ error: 'Accès réservé à l’administration.' }, { status: 403 });
+export async function GET(request: Request) {
   try {
+    await requireAdmin(request);
     const overview = await getAdminOverviewData();
     return NextResponse.json(overview, { headers: { 'Cache-Control': 'private, no-store' } });
-  } catch { return NextResponse.json({ error: 'Impossible de charger les données administratives.' }, { status: 500 }); }
+  } catch (error) {
+    const authResponse = adminApiErrorResponse(error);
+    if (authResponse) return authResponse;
+    return NextResponse.json({ error: 'Impossible de charger les données administratives.' }, { status: 500 });
+  }
 }
