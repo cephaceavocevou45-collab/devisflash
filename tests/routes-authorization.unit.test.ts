@@ -6,6 +6,9 @@ const mocks = vi.hoisted(() => ({
   saveDraft: vi.fn(),
   deleteOwnedDocument: vi.fn(),
   hasDocumentEntitlement: vi.fn(),
+  getOwnedEntitlementDetails: vi.fn(),
+  getOwnedPaymentReceipt: vi.fn(),
+  getAdminOverviewData: vi.fn(),
   isTermsAccepted: vi.fn(),
   hasAdminAccess: vi.fn(),
   latestPendingIntent: vi.fn(),
@@ -26,6 +29,9 @@ vi.mock('@/lib/data/access', () => ({
   saveDraft: mocks.saveDraft,
   deleteOwnedDocument: mocks.deleteOwnedDocument,
   hasDocumentEntitlement: mocks.hasDocumentEntitlement,
+  getOwnedEntitlementDetails: mocks.getOwnedEntitlementDetails,
+  getOwnedPaymentReceipt: mocks.getOwnedPaymentReceipt,
+  getAdminOverviewData: mocks.getAdminOverviewData,
   isTermsAccepted: mocks.isTermsAccepted,
   hasAdminAccess: mocks.hasAdminAccess,
 }));
@@ -45,6 +51,7 @@ vi.mock('@/lib/payments', () => ({
 import { GET as getDocument } from '@/app/api/documents/[id]/route';
 import { POST as saveDocument, DELETE as removeDocument } from '@/app/api/documents/route';
 import { GET as getAdminOverview } from '@/app/api/admin/overview/route';
+import { GET as getEntitlement } from '@/app/api/documents/[id]/entitlement/route';
 import { POST as startUnlock, PUT as confirmUnlock } from '@/app/api/payments/unlock/route';
 
 const ownerA = { id: 'user-A', email: 'a@example.test', emailVerified: true, name: 'A' };
@@ -61,6 +68,9 @@ beforeEach(() => {
   mocks.saveDraft.mockResolvedValue({ kind: 'conflict' });
   mocks.deleteOwnedDocument.mockResolvedValue(false);
   mocks.hasDocumentEntitlement.mockResolvedValue(null);
+  mocks.getOwnedEntitlementDetails.mockResolvedValue({ status: 'Payé', receiptNumber: 'DF-RECEIPT' });
+  mocks.getOwnedPaymentReceipt.mockResolvedValue('DF-RECEIPT');
+  mocks.getAdminOverviewData.mockResolvedValue({ stats: { users: 1, documents: 0, pending: 0, paid: 0 }, recentUsers: [], recentDocuments: [] });
   mocks.isTermsAccepted.mockResolvedValue(true);
   mocks.hasAdminAccess.mockReturnValue(false);
   mocks.rateLimitResponse.mockResolvedValue(null);
@@ -102,6 +112,28 @@ describe('API tenant authorization', () => {
   it('un non-admin ne peut pas appeler la route admin', async () => {
     const response = await getAdminOverview();
     expect(response.status).toBe(403);
+  });
+
+  it('l’aperçu admin autorisé charge ses données par la DAL', async () => {
+    mocks.hasAdminAccess.mockReturnValue(true);
+    const response = await getAdminOverview();
+    expect(response.status).toBe(200);
+    expect(mocks.getAdminOverviewData).toHaveBeenCalledOnce();
+  });
+
+  it('l’entitlement expose les détails du propriétaire courant via la DAL', async () => {
+    mocks.hasDocumentEntitlement.mockResolvedValue({ paymentId: 'payment-A' });
+    const response = await getEntitlement(new Request(`http://local/api/documents/${documentA}/entitlement`), { params: Promise.resolve({ id: documentA }) });
+    expect(await response.json()).toEqual({ unlocked: true, status: 'Payé', receiptNumber: 'DF-RECEIPT' });
+    expect(mocks.getOwnedEntitlementDetails).toHaveBeenCalledWith(documentA, ownerA.id, 'payment-A');
+  });
+
+  it('le reçu de déblocage est lu via la DAL avec le propriétaire courant', async () => {
+    mocks.getOwnedDocument.mockResolvedValue({ id: documentA, ownerId: ownerA.id, isPublic: false });
+    mocks.hasDocumentEntitlement.mockResolvedValue({ paymentId: 'payment-A' });
+    const response = await startUnlock(new Request('http://local/api/payments/unlock', { method: 'POST', headers: { origin: 'http://local', 'content-type': 'application/json' }, body: JSON.stringify({ id: documentA }) }));
+    expect(await response.json()).toMatchObject({ unlocked: true, documentId: documentA, receiptNumber: 'DF-RECEIPT' });
+    expect(mocks.getOwnedPaymentReceipt).toHaveBeenCalledWith('payment-A', ownerA.id);
   });
 
   it('le client ne peut pas imposer le statut du paiement dans sa requête', async () => {

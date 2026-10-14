@@ -1,7 +1,7 @@
 import 'server-only';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { documents, documentEntitlements, documentPayments, legalAcceptances, merchantPaymentAccounts } from '@/lib/db/schema';
+import { documents, documentEntitlements, documentPayments, legalAcceptances, merchantPaymentAccounts, session, user } from '@/lib/db/schema';
 import type { InvoiceDocument } from '@/lib/types';
 import { isAdminEmail } from '@/lib/auth-session';
 import { makeDraftPayload, ownedDocumentScope } from './authz';
@@ -39,6 +39,45 @@ export async function deleteOwnedDocument(id: string, ownerId: string) {
 export async function hasDocumentEntitlement(documentId: string, ownerId: string) {
   const [row] = await db.select().from(documentEntitlements).where(and(eq(documentEntitlements.documentId, documentId), eq(documentEntitlements.ownerId, ownerId))).limit(1);
   return row ?? null;
+}
+
+export async function getOwnedEntitlementDetails(documentId: string, ownerId: string, paymentId: string) {
+  const [[document], [payment]] = await Promise.all([
+    db.select({ status: documents.status }).from(documents)
+      .where(ownedDocumentScope(documentId, ownerId)).limit(1),
+    db.select({ receiptNumber: documentPayments.receiptNumber }).from(documentPayments)
+      .where(and(eq(documentPayments.id, paymentId), eq(documentPayments.ownerId, ownerId))).limit(1),
+  ]);
+  return { status: document?.status ?? 'En attente', receiptNumber: payment?.receiptNumber ?? null };
+}
+
+export async function getOwnedPaymentReceipt(paymentId: string, ownerId: string) {
+  const [payment] = await db.select({ receiptNumber: documentPayments.receiptNumber }).from(documentPayments)
+    .where(and(eq(documentPayments.id, paymentId), eq(documentPayments.ownerId, ownerId))).limit(1);
+  return payment?.receiptNumber ?? null;
+}
+
+export async function getAdminOverviewData() {
+  const [recentDocs, allUsers, totalUsers, totalDocuments, pendingDocuments, paidDocuments, sessions] = await Promise.all([
+    db.select({ id: documents.id, ownerId: documents.ownerId, payload: documents.payload, status: documents.status, isPublic: documents.isPublic, updatedAt: documents.updatedAt, ownerEmail: user.email }).from(documents).leftJoin(user, eq(documents.ownerId, user.id)).orderBy(desc(documents.updatedAt)).limit(100),
+    db.select({ id: user.id, email: user.email, createdAt: user.createdAt }).from(user).orderBy(desc(user.createdAt)).limit(1000),
+    db.select({ value: count() }).from(user),
+    db.select({ value: count() }).from(documents),
+    db.select({ value: count() }).from(documents).where(eq(documents.status, 'En attente')),
+    db.select({ value: count() }).from(documents).where(eq(documents.status, 'Payé')),
+    db.select({ userId: session.userId, createdAt: session.createdAt }).from(session).orderBy(desc(session.createdAt)).limit(1000),
+  ]);
+  const lastSignIn = new Map<string, Date>();
+  for (const item of sessions) if (!lastSignIn.has(item.userId)) lastSignIn.set(item.userId, item.createdAt);
+  const recentDocuments = recentDocs.map((row) => {
+    const payload = row.payload as InvoiceDocument;
+    return { id: row.id, ownerId: row.ownerId, ownerEmail: row.ownerEmail || 'Compte supprimé', businessName: payload.business?.name || 'Entreprise', clientName: payload.client?.name || 'Client', type: payload.type, status: row.status, isPublic: row.isPublic, amount: payload.items?.reduce((sum, line) => sum + Math.max(0, line.quantity) * Math.max(0, line.unitPrice), 0) || 0, updatedAt: row.updatedAt.toISOString() };
+  });
+  return {
+    stats: { users: totalUsers[0]?.value || 0, documents: totalDocuments[0]?.value || 0, pending: pendingDocuments[0]?.value || 0, paid: paidDocuments[0]?.value || 0 },
+    recentUsers: allUsers.slice(0, 8).map((item) => ({ id: item.id, email: item.email, createdAt: item.createdAt.toISOString(), lastSignInAt: lastSignIn.get(item.id)?.toISOString() || null })),
+    recentDocuments,
+  };
 }
 
 export async function isTermsAccepted(userId: string, version: string) {

@@ -1,13 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getAuthSession } from '@/lib/auth-session';
-import { getOwnedDocument, hasDocumentEntitlement, isTermsAccepted } from '@/lib/data/access';
+import { getOwnedDocument, getOwnedPaymentReceipt, hasDocumentEntitlement, isTermsAccepted } from '@/lib/data/access';
 import { createPaymentIntent, findPaymentIntent, latestPendingIntent, settlePayment } from '@/lib/data/payments';
 import { configuredDocumentPrice, getPlatformMerchant, verifyKkiapay } from '@/lib/payments';
 import { rateLimitResponse } from '@/lib/rate-limit';
-import { documentPayments } from '@/lib/db/schema';
-import { and, eq } from 'drizzle-orm';
-import { db } from '@/lib/db';
 import { TERMS_VERSION } from '@/lib/legal';
 import { sameOriginError } from '@/lib/security/origin';
 
@@ -33,9 +30,8 @@ export async function POST(request: Request) {
   if (!await isTermsAccepted(session.user.id, TERMS_VERSION)) return NextResponse.json({ error: 'Veuillez accepter les conditions générales avant votre premier paiement.', code: 'TERMS_ACCEPTANCE_REQUIRED' }, { status: 428 });
   const entitlement = await hasDocumentEntitlement(id, session.user.id);
   if (entitlement) {
-    const [payment] = await db.select({ receiptNumber: documentPayments.receiptNumber }).from(documentPayments)
-      .where(and(eq(documentPayments.id, entitlement.paymentId), eq(documentPayments.ownerId, session.user.id))).limit(1);
-    return NextResponse.json({ unlocked: true, documentId: id, receiptNumber: payment?.receiptNumber ?? null });
+    const receiptNumber = await getOwnedPaymentReceipt(entitlement.paymentId, session.user.id);
+    return NextResponse.json({ unlocked: true, documentId: id, receiptNumber });
   }
   const existing = await latestPendingIntent(id, session.user.id, 'creator_unlock', new Date(Date.now() - 20 * 60 * 1000));
   const intent = existing?.amount === price ? existing : await createPaymentIntent({ id: randomUUID(), partnerId: randomUUID(), documentId: id, ownerId: session.user.id, kind: 'creator_unlock', amount: price });
