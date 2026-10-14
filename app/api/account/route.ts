@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getAuthSession, isAdminEmail } from '@/lib/auth-session';
 
+export const runtime = 'nodejs';
+
 export async function GET() {
   if (!process.env.DATABASE_URL) return NextResponse.json({ error: 'Authentification non configurée.' }, { status: 503 });
   const session = await getAuthSession();

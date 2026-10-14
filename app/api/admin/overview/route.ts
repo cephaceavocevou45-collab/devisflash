@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { getAuthSession } from '@/lib/auth-session';
 import { getAdminOverviewData, hasAdminAccess } from '@/lib/data/access';
 
+export const runtime = 'nodejs';
+
 export async function GET() {
   const current = await getAuthSession();
   if (!current?.user) return NextResponse.json({ error: 'Connectez-vous pour continuer.' }, { status: 401 });

@@ -3,6 +3,8 @@ import { getPublicDocument, getSuccessfulCustomerReceipts, approvePublicQuote } 
 import { rateLimitResponse } from '@/lib/rate-limit';
 import type { InvoiceDocument } from '@/lib/types';
 
+export const runtime = 'nodejs';
+
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const limited = await rateLimitResponse(request, 'public-document-read', 60);
   if (limited) return limited;

@@ -6,19 +6,10 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   fullyParallel: false,
   reporter: 'list',
+  globalSetup: './tests/e2e/global-setup.mjs',
   use: {
     baseURL: 'http://127.0.0.1:3001',
     ...devices['Desktop Chrome'],
     acceptDownloads: true,
-  },
-  webServer: {
-    command: 'npm run dev -- --port 3001',
-    url: 'http://127.0.0.1:3001',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-    env: {
-      NEXT_DIST_DIR: '.next-e2e',
-      NEXT_PUBLIC_SITE_URL: 'http://127.0.0.1:3001',
-    },
   },
 });

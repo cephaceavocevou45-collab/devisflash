@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { getAuthSession } from '@/lib/auth-session';
 import { getOwnedEntitlementDetails, hasDocumentEntitlement } from '@/lib/data/access';
 
+export const runtime = 'nodejs';
+
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getAuthSession();
   if (!session?.user) return NextResponse.json({ error: 'Connexion requise.' }, { status: 401 });

@@ -4,6 +4,8 @@ import { deleteOwnedDocument, listOwnedDocuments, saveDraft } from '@/lib/data/a
 import { sameOriginError } from '@/lib/security/origin';
 import type { InvoiceDocument } from '@/lib/types';
 
+export const runtime = 'nodejs';
+
 export async function GET() {
   if (!process.env.DATABASE_URL) return NextResponse.json({ error: 'Base de données non configurée.' }, { status: 503 });
   const session = await getAuthSession();

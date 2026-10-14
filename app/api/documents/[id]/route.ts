@@ -3,6 +3,8 @@ import { getAuthSession } from '@/lib/auth-session';
 import { getOwnedDocument, hasDocumentEntitlement } from '@/lib/data/access';
 import type { InvoiceDocument } from '@/lib/types';
 
+export const runtime = 'nodejs';
+
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getAuthSession();
   if (!session?.user) return NextResponse.json({ error: 'Connexion requise.' }, { status: 401 });
