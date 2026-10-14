@@ -1,10 +1,11 @@
 import 'server-only';
 import { and, count, desc, eq, gte, ilike, lt, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { documents, documentPayments, paymentWebhookEvents, session, user } from '@/lib/db/schema';
+import { documents, documentEntitlements, documentPayments, paymentWebhookEvents, session, user } from '@/lib/db/schema';
 import { requireAdmin } from '@/lib/admin-access';
 import { isAdminEmail } from '@/lib/admin';
 import { writeAdminAudit } from '@/lib/data/admin-audit';
+import type { InvoiceDocument } from '@/lib/types';
 
 export type AdminPaymentStatus = 'pending' | 'success' | 'failed';
 export type AdminPaymentQuery = {
@@ -157,4 +158,71 @@ export async function setAdminUserSuspension(input: {
     });
     return { kind: input.suspended ? 'suspended' as const : 'reactivated' as const };
   });
+}
+
+export async function getAdminUnlockIntent(paymentId: string) {
+  await requireAdmin();
+  const [row] = await db.select({ id: documentPayments.id, documentId: documentPayments.documentId, ownerId: documentPayments.ownerId, kind: documentPayments.kind, amount: documentPayments.amount, partnerId: documentPayments.partnerId, status: documentPayments.status, transactionId: documentPayments.providerTransactionId })
+    .from(documentPayments).where(eq(documentPayments.id, paymentId)).limit(1);
+  return row ?? null;
+}
+
+export async function manuallyUnlockPayment(input: {
+  paymentId: string;
+  transactionId: string;
+  amount: number;
+  partnerId: string;
+  performedAt: string;
+  method: string;
+  reason: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}) {
+  const admin = await requireAdmin();
+  const reason = input.reason.trim();
+  if (reason.length < 20 || reason.length > 1000) return { kind: 'invalid_reason' as const };
+  try {
+    return await db.transaction(async (tx) => {
+      const [payment] = await tx.select().from(documentPayments).where(eq(documentPayments.id, input.paymentId)).limit(1).for('update');
+      if (!payment || payment.kind !== 'creator_unlock') return { kind: 'missing' as const };
+
+      if (payment.status === 'success' && payment.providerTransactionId === input.transactionId) {
+        await writeAdminAudit(tx, { adminId: admin.id, action: 'manual_unlock_duplicate', target: `document:${payment.documentId}`, reason, ipAddress: input.ipAddress, userAgent: input.userAgent });
+        return { kind: 'duplicate' as const, documentId: payment.documentId };
+      }
+
+      const [used] = await tx.select({ id: documentPayments.id }).from(documentPayments).where(eq(documentPayments.providerTransactionId, input.transactionId)).limit(1);
+      if (used && used.id !== payment.id) {
+        await writeAdminAudit(tx, { adminId: admin.id, action: 'manual_unlock_rejected', target: `document:${payment.documentId}`, reason: 'Identifiant KKiaPay déjà rattaché à un autre paiement. ' + reason, ipAddress: input.ipAddress, userAgent: input.userAgent });
+        return { kind: 'transaction_used' as const };
+      }
+      if (payment.status !== 'pending' || payment.providerTransactionId || payment.amount !== input.amount || payment.partnerId !== input.partnerId) {
+        await writeAdminAudit(tx, { adminId: admin.id, action: 'manual_unlock_rejected', target: `document:${payment.documentId}`, reason: 'Le paiement a changé depuis la vérification KKiaPay. ' + reason, ipAddress: input.ipAddress, userAgent: input.userAgent });
+        return { kind: 'changed' as const };
+      }
+
+      const [document] = await tx.select().from(documents).where(and(eq(documents.id, payment.documentId), eq(documents.ownerId, payment.ownerId))).limit(1).for('update');
+      if (!document) return { kind: 'missing' as const };
+      const [existingEntitlement] = await tx.select().from(documentEntitlements).where(eq(documentEntitlements.documentId, payment.documentId)).limit(1);
+      if (existingEntitlement && (existingEntitlement.ownerId !== payment.ownerId || existingEntitlement.paymentId !== payment.id)) {
+        await writeAdminAudit(tx, { adminId: admin.id, action: 'manual_unlock_rejected', target: `document:${payment.documentId}`, reason: 'Document déjà débloqué par un autre paiement. ' + reason, ipAddress: input.ipAddress, userAgent: input.userAgent });
+        return { kind: 'changed' as const };
+      }
+      const receiptNumber = `DF-${new Date(input.performedAt).getFullYear()}-${payment.id.slice(0, 8).toUpperCase()}`;
+      await tx.update(documentPayments).set({ status: 'success', providerTransactionId: input.transactionId, method: input.method, performedAt: new Date(input.performedAt), receiptNumber }).where(and(eq(documentPayments.id, payment.id), eq(documentPayments.status, 'pending')));
+      await tx.insert(documentEntitlements).values({ documentId: payment.documentId, ownerId: payment.ownerId, paymentId: payment.id }).onConflictDoNothing();
+      const [entitlement] = await tx.select().from(documentEntitlements).where(eq(documentEntitlements.documentId, payment.documentId)).limit(1);
+      if (!entitlement || entitlement.ownerId !== payment.ownerId || entitlement.paymentId !== payment.id) throw new Error('Manual unlock entitlement invariant failed.');
+      const payload = { ...(document.payload as InvoiceDocument), isPublic: true, status: 'En attente' as const, updatedAt: input.performedAt };
+      await tx.update(documents).set({ payload, status: 'En attente', isPublic: true, updatedAt: new Date(input.performedAt) }).where(and(eq(documents.id, document.id), eq(documents.ownerId, payment.ownerId)));
+      await writeAdminAudit(tx, { adminId: admin.id, action: 'manual_unlock', target: `document:${payment.documentId}`, reason, ipAddress: input.ipAddress, userAgent: input.userAgent });
+      return { kind: 'unlocked' as const, documentId: payment.documentId, receiptNumber };
+    });
+  } catch (error) {
+    if (typeof error === 'object' && error && 'code' in error && error.code === '23505') {
+      await db.transaction(async (tx) => writeAdminAudit(tx, { adminId: admin.id, action: 'manual_unlock_rejected', target: `payment:${input.paymentId}`, reason: 'Conflit d’identifiant KKiaPay. ' + reason, ipAddress: input.ipAddress, userAgent: input.userAgent }));
+      return { kind: 'transaction_used' as const };
+    }
+    throw error;
+  }
 }

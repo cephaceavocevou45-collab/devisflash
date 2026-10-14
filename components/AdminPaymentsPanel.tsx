@@ -31,6 +31,11 @@ export function AdminPaymentsPanel() {
   const [data, setData] = useState<PaymentResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [manualTarget, setManualTarget] = useState<AdminPayment | null>(null);
+  const [manualTransactionId, setManualTransactionId] = useState('');
+  const [manualReason, setManualReason] = useState('');
+  const [manualSaving, setManualSaving] = useState(false);
 
   useEffect(() => {
     setPage(1);
@@ -60,7 +65,22 @@ export function AdminPaymentsPanel() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [status, from, to, query, page]);
+  }, [status, from, to, query, page, revision]);
+
+  async function submitManualUnlock() {
+    if (!manualTarget || manualReason.trim().length < 20 || !manualTransactionId.trim()) return;
+    setManualSaving(true); setError('');
+    try {
+      const response = await fetch('/api/admin/payments/manual-unlock', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentId: manualTarget.id, transactionId: manualTransactionId.trim(), reason: manualReason.trim() }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Deblocage impossible.');
+      setManualTarget(null); setManualTransactionId(''); setManualReason(''); setRevision(value => value + 1);
+    } catch (caught) { setError(caught instanceof Error ? caught.message : 'Deblocage impossible.'); }
+    finally { setManualSaving(false); }
+  }
 
   return <section className="df-admin-panel df-admin-payments">
     <div className="df-admin-panel-head df-admin-payments-head">
@@ -75,7 +95,7 @@ export function AdminPaymentsPanel() {
     </div>
     {error && <p role="alert" className="df-admin-table-error">{error}</p>}
     <div className="df-admin-table-wrap" aria-busy={loading}>
-      <table className="df-admin-table df-admin-payment-table"><thead><tr><th>Transaction</th><th>Document lié</th><th>Compte</th><th>Nature</th><th>Statut</th><th>Montant</th><th>Date</th></tr></thead>
+      <table className="df-admin-table df-admin-payment-table"><thead><tr><th>Transaction</th><th>Document</th><th>Compte</th><th>Nature</th><th>Statut</th><th>Montant</th><th>Date</th><th>Action</th></tr></thead>
         <tbody>{data?.items.map(payment => <tr key={payment.id}>
           <td className="df-admin-id-cell">{payment.transactionId || 'Non attribuée'}</td>
           <td className="df-admin-id-cell">{payment.documentId}</td>
@@ -84,10 +104,18 @@ export function AdminPaymentsPanel() {
           <td><span className={`df-admin-payment-status is-${payment.status}`}>{statusNames[payment.status]}</span></td>
           <td>{formatMoney(payment.amount)}</td>
           <td>{formatDate(payment.performedAt || payment.createdAt)}</td>
+          <td>{payment.kind === 'creator_unlock' && payment.status === 'pending' && <button className="df-btn df-outline" type="button" onClick={() => { setManualTarget(payment); setManualTransactionId(''); setManualReason(''); }}>Deblocage manuel</button>}</td>
         </tr>)}</tbody>
       </table>
       {!loading && !error && !data?.items.length && <p className="df-admin-empty">Aucun paiement ne correspond à ces filtres.</p>}
     </div>
     <div className="df-admin-pagination"><span>{data ? `${data.total ? (data.page - 1) * data.pageSize + 1 : 0}–${Math.min(data.page * data.pageSize, data.total)} sur ${data.total}` : 'Chargement…'}</span><div><button className="df-btn df-outline" type="button" disabled={loading || page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}><ChevronLeft size={16}/>Précédent</button><button className="df-btn df-outline" type="button" disabled={loading || !data || page >= data.totalPages} onClick={() => setPage(value => value + 1)}>Suivant<ChevronRight size={16}/></button></div></div>
+    {manualTarget && <div className="df-admin-dialog-backdrop"><form className="df-admin-panel df-admin-action-dialog" role="dialog" aria-modal="true" aria-labelledby="manual-unlock-title" onSubmit={event => { event.preventDefault(); void submitManualUnlock(); }}>
+      <h3 id="manual-unlock-title">Confirmer le deblocage manuel</h3>
+      <p>Le serveur verifiera cette transaction aupres de KKiaPay. Le document {manualTarget.documentId} sera publie uniquement si le montant de {formatMoney(manualTarget.amount)} et la reference concordent.</p>
+      <label htmlFor="manual-transaction-id">Identifiant de transaction KKiaPay</label><input id="manual-transaction-id" value={manualTransactionId} maxLength={150} required onChange={event => setManualTransactionId(event.target.value)} />
+      <label htmlFor="manual-unlock-reason">Motif obligatoire (20 caracteres minimum)</label><textarea id="manual-unlock-reason" value={manualReason} maxLength={1000} minLength={20} required rows={4} onChange={event => setManualReason(event.target.value)} />
+      <div className="df-admin-pagination"><button className="df-btn df-outline" type="button" onClick={() => setManualTarget(null)}>Annuler</button><button className="df-btn df-primary" type="submit" disabled={manualSaving || manualReason.trim().length < 20 || !manualTransactionId.trim()}>{manualSaving ? 'Verification KKiaPay...' : 'Confirmer et verifier'}</button></div>
+    </form></div>}
   </section>;
 }
