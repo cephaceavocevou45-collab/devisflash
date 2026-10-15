@@ -7,6 +7,12 @@ import { authClient } from '@/lib/auth-client';
 import { authErrorMessage } from '@/lib/auth-error-message';
 
 type AuthMode='login'|'signup'|'forgot'|'reset';
+function requestedDestination(fallback: string) {
+  const requested = new URLSearchParams(location.search).get('next');
+  if (!requested?.startsWith('/') || requested.startsWith('//') || requested.includes('\\')) return fallback;
+  const target = new URL(requested, location.origin);
+  return target.origin === location.origin ? `${target.pathname}${target.search}${target.hash}` : fallback;
+}
 const copy={
   login:{eyebrow:'BON RETOUR',title:'Ravi de vous revoir.',description:'Connectez-vous pour retrouver vos devis et continuer à gérer votre activité.',button:'Se connecter'},
   signup:{eyebrow:'VOTRE ESPACE PROFESSIONNEL',title:'Créez votre compte.',description:'En quelques secondes, préparez des devis élégants et retrouvez tous vos documents au même endroit.',button:'Créer mon compte'},
@@ -23,7 +29,7 @@ export function AuthForm({mode}:{mode:AuthMode}){
     setBusy(true);
     try{
       if(mode==='signup'){
-        const {error}=await authClient.signUp.email({email,password,name:name.trim(),callbackURL:'/dashboard'});
+        const {error}=await authClient.signUp.email({email,password,name:name.trim(),callbackURL:requestedDestination('/dashboard')});
         if(error)throw error;
         setSuccess('Votre compte est créé. Consultez votre boîte e-mail pour confirmer votre adresse et activer votre espace.');
       }else if(mode==='login'){
@@ -39,7 +45,7 @@ export function AuthForm({mode}:{mode:AuthMode}){
   return <main className="df-auth-page"><div className="df-auth-card">
     <aside className="df-auth-aside"><Link href="/" className="df-auth-logo"><span><Zap size={21} fill="white"/></span>DEVISFLASH</Link><div className="df-auth-aside-copy"><span className="df-auth-kicker"><Sparkles size={14}/>VOTRE ACTIVITÉ, EN MIEUX</span><h1>Le professionnalisme<br/>en quelques clics.</h1><p>Créez, partagez et retrouvez vos devis, proformas et reçus depuis un seul espace simple et sécurisé.</p><div className="df-auth-benefits"><span><CheckCircle2 size={16}/>Documents prêts en quelques instants</span><span><CheckCircle2 size={16}/>Aperçu PDF en direct</span><span><ShieldCheck size={16}/>Vos documents restent privés</span></div></div><div className="df-auth-aside-foot">Un outil pensé pour les entrepreneurs d’ici.</div><div className="df-auth-decor df-auth-decor-one"/><div className="df-auth-decor df-auth-decor-two"/></aside>
     <section className="df-auth-content"><Link href="/" className="df-auth-back"><ArrowLeft size={14}/>Retour à l’accueil</Link><div className="df-auth-form-wrap"><div className="df-auth-heading"><span>{text.eyebrow}</span><h2>{text.title}</h2><p>{text.description}</p></div>
-      {success?<div className="df-auth-success"><span><CheckCircle2 size={23}/></span><b>Tout est prêt pour la suite.</b><p>{success}</p>{mode==='reset'?<Link href="/login" className="df-btn df-primary w-full">Aller à la connexion<ArrowRight size={15}/></Link>:<Link href={mode==='signup'?'/login':'/login'} className="df-btn df-outline w-full">Retour à la connexion</Link>}</div>:
+      {success?<div className="df-auth-success"><span><CheckCircle2 size={23}/></span><b>Tout est prêt pour la suite.</b><p>{success}</p>{mode==='reset'?<Link href="/login" className="df-btn df-primary w-full">Aller à la connexion<ArrowRight size={15}/></Link>:<Link href={mode==='signup'?`/login?next=${encodeURIComponent(requestedDestination('/dashboard'))}`:'/login'} className="df-btn df-outline w-full">Retour à la connexion</Link>}</div>:
       <form className="df-auth-form" onSubmit={submit}>
         {mode==='signup'&&<label className="df-auth-label">Nom complet<div className="df-auth-input"><UserRound size={16}/><input autoComplete="name" value={name} onChange={e=>setName(e.target.value)} placeholder="Votre nom" required/></div></label>}
         {mode!=='reset'&&<label className="df-auth-label">Adresse e-mail<div className="df-auth-input"><Mail size={16}/><input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="vous@entreprise.com" required/></div></label>}
