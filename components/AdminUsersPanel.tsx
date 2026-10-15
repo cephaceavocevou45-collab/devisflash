@@ -6,6 +6,12 @@ import { ChevronLeft, ChevronRight, Search, Users } from 'lucide-react';
 type AdminUser = { id: string; name: string; email: string; createdAt: string; lastSignInAt: string | null; documentCount: number; suspendedAt: string | null; suspensionReason: string | null; isAdmin: boolean; isSelf: boolean };
 type UserResponse = { items: AdminUser[]; page: number; pageSize: number; total: number; totalPages: number };
 const formatDate = (date: string | null) => date ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeZone: 'Africa/Porto-Novo' }).format(new Date(date)) : 'Jamais';
+function userLoadError(kind: unknown, fallback: unknown) {
+  if (kind === 'migration_missing') return 'La base ne contient pas encore le schéma requis. Appliquez les migrations avec npm run db:migrate.';
+  if (kind === 'database_unavailable') return 'La base de données est injoignable. Vérifiez son démarrage et la configuration de connexion.';
+  if (kind === 'internal_error') return 'Une erreur interne empêche le chargement. Réessayez ; si le problème persiste, consultez les journaux serveur.';
+  return typeof fallback === 'string' ? fallback : 'Impossible de charger les utilisateurs.';
+}
 
 export function AdminUsersPanel() {
   const [query, setQuery] = useState('');
@@ -28,7 +34,7 @@ export function AdminUsersPanel() {
       try {
         const response = await fetch(`/api/admin/users?${params}`, { cache: 'no-store', signal: controller.signal });
         const body = await response.json();
-        if (!response.ok) throw new Error(body.error || 'Impossible de charger les utilisateurs.');
+        if (!response.ok) throw new Error(userLoadError(body.kind, body.error));
         setData(body as UserResponse);
       } catch (caught) {
         if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : 'Impossible de joindre le serveur.');

@@ -233,6 +233,60 @@ describe('API tenant authorization', () => {
     expect(mocks.getAdminUsers).not.toHaveBeenCalled();
   });
 
+  it('signale une migration de schéma manquante pour la liste des utilisateurs sans exposer les détails SQL', async () => {
+    mocks.getAuthSession.mockResolvedValue({ user: { ...ownerA, email: 'admin@example.test' } });
+    mocks.getAdminUsers.mockRejectedValueOnce(Object.assign(new Error('column user.suspended_at does not exist'), { code: '42703' }));
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = await getAdminUsers(new Request('http://local/api/admin/users'));
+    const body = await response.json();
+    expect(response.status).toBe(503);
+    expect(body.kind).toBe('migration_missing');
+    expect(body.error).toContain('npm run db:migrate');
+    expect(JSON.stringify(body)).not.toContain('suspended_at');
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('missing column user.suspended_at (PostgreSQL 42703)'));
+    errorLog.mockRestore();
+  });
+
+  it('journalise la relation absente sans renvoyer le nom SQL au navigateur', async () => {
+    mocks.getAuthSession.mockResolvedValue({ user: { ...ownerA, email: 'admin@example.test' } });
+    mocks.getAdminUsers.mockRejectedValueOnce(Object.assign(new Error('relation "session" does not exist'), { code: '42P01' }));
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = await getAdminUsers(new Request('http://local/api/admin/users'));
+    const body = await response.json();
+    expect(response.status).toBe(503);
+    expect(body.kind).toBe('migration_missing');
+    expect(JSON.stringify(body)).not.toContain('session');
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('missing relation session (PostgreSQL 42P01)'));
+    errorLog.mockRestore();
+  });
+
+  it('signale une indisponibilité PostgreSQL sans révéler les détails de connexion', async () => {
+    mocks.getAuthSession.mockResolvedValue({ user: { ...ownerA, email: 'admin@example.test' } });
+    mocks.getAdminUsers.mockRejectedValueOnce(Object.assign(new Error('private connection details'), { code: 'ECONNREFUSED' }));
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = await getAdminUsers(new Request('http://local/api/admin/users'));
+    const body = await response.json();
+    expect(response.status).toBe(503);
+    expect(body.kind).toBe('database_unavailable');
+    expect(body.error).toContain('base de données est temporairement inaccessible');
+    expect(JSON.stringify(body)).not.toContain('private connection details');
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('ECONNREFUSED'));
+    errorLog.mockRestore();
+  });
+
+  it('retourne un type d’erreur distinct et sûr pour une panne inattendue', async () => {
+    mocks.getAuthSession.mockResolvedValue({ user: { ...ownerA, email: 'admin@example.test' } });
+    mocks.getAdminUsers.mockRejectedValueOnce(new Error('private database URL must not be returned'));
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = await getAdminUsers(new Request('http://local/api/admin/users'));
+    const body = await response.json();
+    expect(response.status).toBe(500);
+    expect(body.kind).toBe('internal_error');
+    expect(JSON.stringify(body)).not.toContain('private database URL');
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('unexpected failure (Error)'));
+    errorLog.mockRestore();
+  });
+
   it('l’entitlement expose les détails du propriétaire courant via la DAL', async () => {
     mocks.hasDocumentEntitlement.mockResolvedValue({ paymentId: 'payment-A' });
     const response = await getEntitlement(new Request(`http://local/api/documents/${documentA}/entitlement`), { params: Promise.resolve({ id: documentA }) });
