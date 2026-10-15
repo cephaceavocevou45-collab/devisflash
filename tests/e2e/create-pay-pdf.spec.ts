@@ -2,6 +2,77 @@ import { devices, expect, test } from '@playwright/test';
 
 test.use({ ...devices['Pixel 7'] });
 
+const e2eDocumentId = '11111111-1111-4111-8111-111111111111';
+
+async function signInAsVerifiedTestAccount(page: import('@playwright/test').Page) {
+  const secret = process.env.DEVISFLASH_E2E_SESSION_SECRET;
+  if (!secret) throw new Error('E2E server did not provide its temporary verified-session credential.');
+  await page.context().addCookies([{
+    name: 'devisflash-e2e-session', value: secret,
+    url: 'http://127.0.0.1:3101', httpOnly: true, sameSite: 'Lax',
+  }]);
+  await page.route('**/api/auth/get-session', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({
+      session: { id: 'e2e-verified-session', userId: 'e2e-verified-user', expiresAt: new Date(Date.now() + 60_000).toISOString() },
+      user: { id: 'e2e-verified-user', name: 'Compte E2E vérifié', email: 'e2e@example.test', emailVerified: true },
+    }),
+  }));
+  await page.route('**/api/legal/acceptance', route => route.fulfill({
+    status: route.request().method() === 'POST' ? 200 : 200,
+    contentType: 'application/json',
+    body: JSON.stringify(route.request().method() === 'POST' ? { accepted: true, version: '2026-10-13-v1' } : { accepted: false, version: '2026-10-13-v1' }),
+  }));
+  await page.route('**/api/documents', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, id: e2eDocumentId }),
+  }));
+  await page.route(`**/api/documents/${e2eDocumentId}/entitlement`, route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ unlocked: false }),
+  }));
+  await page.route('https://cdn.kkiapay.me/k.js', route => route.fulfill({
+    status: 200, contentType: 'application/javascript',
+    body: `window.addSuccessListener = callback => { window.__e2eKkiapaySuccess = callback; };
+window.addFailedListener = callback => { window.__e2eKkiapayFailure = callback; };
+window.openKkiapayWidget = () => {};`,
+  }));
+  await page.addInitScript(() => {
+    (window as Window & { __e2eClipboardWrites?: number }).__e2eClipboardWrites = 0;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async () => { (window as Window & { __e2eClipboardWrites?: number }).__e2eClipboardWrites!++; },
+    } });
+  });
+}
+
+async function fillDocumentAndReachSend(page: import('@playwright/test').Page) {
+  await page.goto('/create', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Créer un document' })).toBeVisible();
+  await page.getByLabel('Nom de l’entreprise *').fill('Macevo Studio');
+  await page.getByLabel('Téléphone *').fill('+2290157179683');
+  await page.getByLabel('Nom du client *').fill('Client E2E');
+  await page.getByRole('button', { name: 'Continuer' }).click();
+  await page.getByLabel('Désignation').fill('Création de site web');
+  await page.getByLabel('Prix unitaire FCFA').fill('25000');
+  await page.getByRole('button', { name: 'Continuer' }).click();
+  await page.getByRole('button', { name: 'Continuer' }).click();
+  await expect(page.getByRole('heading', { name: 'Votre document est prêt' })).toBeVisible();
+  const checkbox = page.locator('.df-accept-terms input');
+  if (!(await checkbox.isChecked())) await page.locator('.df-accept-terms span').click();
+  await expect(checkbox).toBeChecked();
+}
+
+async function mockUnlockPreparation(page: import('@playwright/test').Page) {
+  await page.route('**/api/payments/unlock', async route => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+        unlocked: false, documentId: e2eDocumentId, intentId: '22222222-2222-4222-8222-222222222222',
+        partnerId: 'e2e-sandbox', amount: 500, currency: 'XOF', publicKey: 'sandbox-key', sandbox: true,
+      }) });
+      return;
+    }
+    await route.fallback();
+  });
+}
+
 test('un visiteur passe par la création de compte avant d’accéder à la création', async ({ page }) => {
   await page.route('**/api/auth/sign-up/email', route => route.fulfill({
     status: 200,
@@ -88,3 +159,81 @@ test('back-office : styles et commandes utilisables à 360 px', async ({ page })
   expect(layout.controlSizes.length).toBeGreaterThan(0);
   expect(layout.controlSizes.every(control => control.width >= 44 && control.height >= 44)).toBe(true);
 });
+
+test('visiteur non connecté : /create redirige vers /signup?next=/create', async ({ page }) => {
+  await page.goto('/create', { waitUntil: 'domcontentloaded' });
+  await expect(page).toHaveURL(/\/signup\?/);
+  expect(new URL(page.url()).searchParams.get('next')).toBe('/create');
+});
+
+test('session vérifiée Pixel 7 : le PDF se télécharge seulement après confirmation serveur du paiement sandbox', async ({ page }) => {
+  await signInAsVerifiedTestAccount(page);
+  await mockUnlockPreparation(page);
+
+  let confirmationStarted = false;
+  let releaseConfirmation!: () => void;
+  const confirmationGate = new Promise<void>(resolve => { releaseConfirmation = resolve; });
+  await page.route('**/api/payments/unlock', async route => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    confirmationStarted = true;
+    await confirmationGate;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, documentId: e2eDocumentId, receiptNumber: 'DF-E2E-SANDBOX' }) });
+  });
+
+  await fillDocumentAndReachSend(page);
+  const downloads: import('@playwright/test').Download[] = [];
+  page.on('download', download => downloads.push(download));
+  await page.getByRole('button', { name: 'Payer puis télécharger le PDF' }).click();
+  await expect(page.getByRole('heading', { name: 'Finaliser le document' })).toBeVisible();
+  await page.getByRole('button', { name: 'Payer avec KKiaPay' }).click();
+  await expect.poll(() => page.evaluate(() => typeof (window as Window & { __e2eKkiapaySuccess?: unknown }).__e2eKkiapaySuccess)).toBe('function');
+  await page.evaluate(() => (window as Window & { __e2eKkiapaySuccess?: (data: { transactionId: string }) => void }).__e2eKkiapaySuccess?.({ transactionId: 'sandbox-tx-confirmed' }));
+  await expect.poll(() => confirmationStarted).toBe(true);
+  await expect.poll(() => downloads.length).toBe(0);
+  const downloadPromise = page.waitForEvent('download');
+  releaseConfirmation();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^Devis-.*\.pdf$/);
+  expect(downloads).toHaveLength(1);
+  await expect(page.getByText(/Paiement vérifié/)).toBeVisible();
+});
+
+for (const action of ['télécharger le PDF', 'copier le lien public', 'partager sur WhatsApp'] as const) {
+  for (const outcome of ['annulé', 'échoué'] as const) {
+    test(`paiement ${outcome} : aucun ${action}, aucune copie ni partage WhatsApp`, async ({ page }) => {
+      await signInAsVerifiedTestAccount(page);
+      await mockUnlockPreparation(page);
+      let confirmationRequests = 0;
+      await page.route('**/api/payments/unlock', async route => {
+        if (route.request().method() !== 'PUT') return route.fallback();
+        confirmationRequests++;
+        await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'Paiement sandbox refusé' }) });
+      });
+      const whatsappUrls: string[] = [];
+      page.context().on('page', popup => popup.on('framenavigated', frame => {
+        if (frame.url().startsWith('https://wa.me/')) whatsappUrls.push(frame.url());
+      }));
+      let downloads = 0;
+      page.on('download', () => { downloads++; });
+
+      await fillDocumentAndReachSend(page);
+      const buttonName = `Payer puis ${action}`;
+      await page.getByRole('button', { name: buttonName }).click();
+      await expect(page.getByRole('heading', { name: 'Finaliser le document' })).toBeVisible();
+      if (outcome === 'annulé') {
+        await page.getByRole('button', { name: 'Annuler' }).click();
+      } else {
+        await page.getByRole('button', { name: 'Payer avec KKiaPay' }).click();
+        await expect.poll(() => page.evaluate(() => typeof (window as Window & { __e2eKkiapayFailure?: unknown }).__e2eKkiapayFailure)).toBe('function');
+        await page.evaluate(() => (window as Window & { __e2eKkiapayFailure?: () => void }).__e2eKkiapayFailure?.());
+        await expect(page.getByText(/Paiement non confirmé/)).toBeVisible();
+      }
+      await expect.poll(() => downloads).toBe(0);
+      await expect.poll(() => page.evaluate(() => (window as Window & { __e2eClipboardWrites?: number }).__e2eClipboardWrites)).toBe(0);
+      expect(whatsappUrls).toHaveLength(0);
+      // KKiaPay failure and explicit cancellation both stop before server-side confirmation.
+      expect(confirmationRequests).toBe(0);
+      await expect(page.getByRole('heading', { name: 'Finaliser le document' })).toHaveCount(0);
+    });
+  }
+}

@@ -2,11 +2,16 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { randomBytes } from 'node:crypto';
 
 const execFileAsync = promisify(execFile);
 
 export default async function globalSetup() {
   const origin = 'http://127.0.0.1:3101';
+  // Ephemeral per-run credential used only by the local E2E server and its browser context.
+  const e2eSessionSecret = randomBytes(32).toString('hex');
+  process.env.DEVISFLASH_E2E_MODE = '1';
+  process.env.DEVISFLASH_E2E_SESSION_SECRET = e2eSessionSecret;
   try {
     await fetch(`${origin}/`);
     throw new Error('Port 3101 is already in use; refusing to reuse or stop an existing server.');
@@ -16,7 +21,7 @@ export default async function globalSetup() {
 
   const server = spawn(process.execPath, ['./node_modules/next/dist/bin/next', 'start', '--port', '3101'], {
     cwd: process.cwd(),
-    env: { ...process.env, NEXT_PUBLIC_SITE_URL: origin },
+    env: { ...process.env, NEXT_PUBLIC_SITE_URL: origin, DEVISFLASH_E2E_MODE: '1', DEVISFLASH_E2E_SESSION_SECRET: e2eSessionSecret },
     detached: process.platform !== 'win32',
     // Keep the child attached to the test process so it is stopped with the suite.
     stdio: 'inherit',
