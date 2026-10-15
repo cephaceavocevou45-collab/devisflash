@@ -7,13 +7,15 @@ type WidgetOptions = { amount: number; key: string; position: 'center'; sandbox:
 type SuccessPayload = { transactionId?: string; transaction_id?: string };
 declare global { interface Window { openKkiapayWidget?: (options: WidgetOptions) => void; addSuccessListener?: (callback: (data: SuccessPayload) => void) => void; addFailedListener?: (callback: (data: unknown) => void) => void } }
 
-export function KkiapayPayButton({ amount, publicKey, partnerId, sandbox, onSuccess, disabled, children, className = 'df-btn df-primary' }: {
-  amount: number; publicKey: string; partnerId: string; sandbox: boolean; onSuccess: (transactionId: string) => void; disabled?: boolean; children: React.ReactNode; className?: string;
+export function KkiapayPayButton({ amount, publicKey, partnerId, sandbox, onSuccess, onFailure, disabled, children, className = 'df-btn df-primary' }: {
+  amount: number; publicKey: string; partnerId: string; sandbox: boolean; onSuccess: (transactionId: string) => void; onFailure?: () => void; disabled?: boolean; children: React.ReactNode; className?: string;
 }) {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const successRef = useRef(onSuccess);
   successRef.current = onSuccess;
+  const failureRef = useRef(onFailure);
+  failureRef.current = onFailure;
   useEffect(() => {
     if (!ready || !window.addSuccessListener) return;
     window.addSuccessListener((result) => {
@@ -21,7 +23,7 @@ export function KkiapayPayButton({ amount, publicKey, partnerId, sandbox, onSucc
       setBusy(false);
       if (transactionId) successRef.current(transactionId);
     });
-    window.addFailedListener?.(() => setBusy(false));
+    window.addFailedListener?.(() => { setBusy(false); failureRef.current?.(); });
   }, [ready]);
   function open() {
     if (!window.openKkiapayWidget) return;
