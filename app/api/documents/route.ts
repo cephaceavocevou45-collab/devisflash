@@ -33,6 +33,11 @@ export async function POST(request: Request) {
     || input.items.length < 1 || input.items.length > 100) {
     return NextResponse.json({ error: 'Champs du document manquants ou invalides.' }, { status: 400 });
   }
+  if (input.type === 'Facture' && (!input.business.address?.trim() || !input.business.ifu?.trim()
+    || !input.client.address?.trim() || !input.client.ifu?.trim()
+    || input.items.some(item => !item || !['A', 'B', 'C', 'D', 'E'].includes(item.taxGroup || '')))) {
+    return NextResponse.json({ error: 'Une facture à normaliser doit contenir les adresses et IFU du vendeur et de l’acheteur, et un groupe de taxation valide sur chaque ligne.' }, { status: 400 });
+  }
   if (input.items.some((item) => !item || typeof item.description !== 'string'
     || !Number.isFinite(item.quantity) || item.quantity < 0 || item.quantity > 1_000_000
     || !Number.isFinite(item.unitPrice) || item.unitPrice < 0 || item.unitPrice > 1_000_000_000)) {

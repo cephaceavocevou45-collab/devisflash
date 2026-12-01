@@ -17,8 +17,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const row = /^[0-9a-f-]{36}$/i.test(id) ? await getPublicDocument(id) : null;
   const doc = row?.payload as InvoiceDocument | undefined;
   if (!doc) return unavailableMetadata;
-  const title = `${doc.type === 'Facture' ? 'Proforma' : doc.type} de ${doc.business.name || 'votre prestataire'} — DEVISFLASH`;
-  const description = `${doc.type === 'Facture' ? 'Proforma' : doc.type} destiné à ${doc.client.name || 'votre entreprise'} · ${money(calculate(doc).totalTTC)} · Document partagé via DEVISFLASH.`;
+  const label = doc.type === 'Facture' ? 'Facture à normaliser' : doc.type;
+  const title = `${label} de ${doc.business.name || 'votre prestataire'} — DEVISFLASH`;
+  const description = `${label} destiné à ${doc.client.name || 'votre entreprise'} · ${money(calculate(doc).totalTTC)} · Document partagé via DEVISFLASH.`;
   return { title, description, openGraph: { type: 'website', locale: 'fr_BJ', siteName: 'DEVISFLASH', title, description }, twitter: { card: 'summary_large_image', title, description } };
 }
 

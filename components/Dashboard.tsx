@@ -8,7 +8,7 @@ import { calculate, InvoiceDocument, money } from '@/lib/types';
 import { authClient } from '@/lib/auth-client';
 
 const KEY='devisflash.next.documents';
-const displayType=(type:InvoiceDocument['type'])=>type==='Facture'?'Proforma':type;
+const displayType=(type:InvoiceDocument['type'])=>type==='Facture'?'Facture à normaliser':type;
 
 function Metric({label,value,caption,icon,tone}:{label:string;value:number;caption:string;icon:React.ReactNode;tone:string}){
   const spring=useSpring(0,{stiffness:90,damping:24});useEffect(()=>spring.set(value),[spring,value]);
