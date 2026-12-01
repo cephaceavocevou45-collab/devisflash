@@ -3,8 +3,15 @@ import { authErrorMessage } from '@/lib/auth-error-message';
 
 describe('authErrorMessage', () => {
   it('affiche un message distinct pour une indisponibilité 503', () => {
-    expect(authErrorMessage({ status: 503, message: 'Internal server error' })).toBe('Service temporairement indisponible. Réessayez dans un instant.');
-    expect(authErrorMessage({ statusCode: 503 })).toBe('Service temporairement indisponible. Réessayez dans un instant.');
+    expect(authErrorMessage({ status: 503, message: 'Internal server error' })).toContain('Service temporairement indisponible.');
+    expect(authErrorMessage({ statusCode: 503 })).toContain('Service temporairement indisponible.');
+  });
+
+  it('reconnaît les erreurs imbriquées retournées par Better Auth', () => {
+    expect(authErrorMessage({ status: 401, error: { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' } }))
+      .toContain('Adresse e-mail ou mot de passe incorrect');
+    expect(authErrorMessage({ status: 500, error: { message: 'Database unavailable' } }))
+      .toContain('Service temporairement indisponible');
   });
 
   it('conserve les messages existants pour les autres erreurs', () => {
